@@ -15,6 +15,8 @@ import {
 } from '../services/aiActions';
 import { buildProfileContext } from '../services/aiContext';
 import { addPracticeMember } from '../services/providerPractices';
+import { buildCatchUp, catchUpDays, catchUpText } from '../services/catchUp';
+import { buildPrepPack, findAppointment, prepPackText } from '../services/appointmentPrep';
 import { BUILT_IN_PROVIDER_TYPES } from '../lib/providerTypes';
 import { formatInZone, dateInZone } from '../lib/timezone';
 import { GUIDE_PROMPTS, RECORDING_GUIDE, recordingInstructions, recordingSkill } from '../services/assistantGuide';
@@ -46,7 +48,7 @@ const LATEST_VERSION = '2025-06-18';
 const INSTRUCTIONS = `PareCare keeps care records for the people (and pets) this person looks after: medications and doses, the care log, tasks, appointments, conditions, allergies, providers and more.
 
 How to work with it:
-- Start with list_people to see who is in their care and what access they have. Every person-level tool takes "person": the name as the user said it, or how they are related ("Mum" works when the relationship is recorded). If a name is unclear the tool says who it could be: ask, never guess.
+- Start with list_people to see who is in their care and what access they have. For "what changed this week?" use catch_up; to get ready for a visit use prepare_for_appointment. Every person-level tool takes "person": the name as the user said it, or how they are related ("Mum" works when the relationship is recorded). If a name is unclear the tool says who it could be: ask, never guess.
 - Use get_person before changing something when you need to know what is already recorded, such as the exact name of a medication or provider.
 - Providers live in one shared directory. add_to_practice files a practitioner at their clinic ("add Dr Carly Examplename to Health Hub Morayfield") and they share its address. add_provider files a provider and links them to one person.
 - Provider types are plain words when they are not one of the built-in kinds: "Neurologist", "Dentist".
@@ -391,6 +393,64 @@ const READ_TOOLS: ToolDef[] = [
     },
     write: false,
     run: recordsBetween,
+  },
+  {
+    name: 'prepare_for_appointment',
+    title: 'Get ready for an appointment',
+    description:
+      'Everything to take to one appointment: medicine changes and doses not given since the last visit with the same doctor or service, symptom readings with how they moved, hospital stays, test results, concerns from the care log, what the last visit set in motion and whether it got done, the questions to ask and what to bring. With no "which" or "on", it picks the next appointment.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        person: PERSON_PROP,
+        which: { type: 'string', description: 'Which appointment, in their words: "next", part of its title, or who it is with, e.g. "neurologist" or "Dr Patel". Leave out for the next one.' },
+        on: { type: 'string', description: 'The day of the appointment, YYYY-MM-DD, when they name a day.' },
+      },
+      required: ['person'],
+      additionalProperties: false,
+    },
+    write: false,
+    run: async (args, ctx) => {
+      const target = await resolvePerson(args['person'], ctx.account);
+      if (!target.ok) return target.message.replace('Nothing was saved: ', '');
+      const found = await findAppointment(target.profileId, {
+        which: typeof args['which'] === 'string' ? args['which'] : null,
+        on: typeof args['on'] === 'string' ? args['on'] : null,
+      });
+      if (!found) return `No upcoming appointment for ${target.name} matches that. Use get_person to see their appointments, or book_appointment to add one.`;
+      if ('ambiguous' in found) {
+        const zone = safeZone(ctx.timeZone);
+        return `${target.name} has ${found.ambiguous.length} appointments that day: ${found.ambiguous.map((a) => `${a.title} at ${formatInZone(new Date(a.starts_at), zone)}`).join('; ')}. Ask the user which one, then call again with "which".`;
+      }
+      const pack = await buildPrepPack(target.profileId, found.id, target.access, ctx.timeZone);
+      if (!pack) return 'That appointment could not be found.';
+      return `${prepPackText(pack, safeZone(ctx.timeZone))}\n\nThe same page, ready to print, is in PareCare under ${target.name}'s appointments: Get ready.`;
+    },
+  },
+  {
+    name: 'catch_up',
+    title: 'What changed',
+    description:
+      'A short catch-up on what changed for everyone in their care, or for one person, over the last week, two weeks or month: doses not given, high symptom readings, hospital stays, concerns and overdue tasks first, then medicine changes, appointments seen and coming up, new questions and documents, and who else made changes. Use it for "what changed this week?" or "how is Mum doing?".',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        person: { type: 'string', description: 'Leave out for everyone. Otherwise who to catch up on, as the user said it. See list_people.' },
+        days: { type: 'number', enum: [7, 14, 30], description: 'How far back: 7 for a week (the default), 14 for two weeks, 30 for a month.' },
+      },
+      additionalProperties: false,
+    },
+    write: false,
+    run: async (args, ctx) => {
+      let profileId: string | null = null;
+      if (typeof args['person'] === 'string' && args['person'].trim()) {
+        const target = await resolvePerson(args['person'], ctx.account);
+        if (!target.ok) return target.message.replace('Nothing was saved: ', '');
+        profileId = target.profileId;
+      }
+      const catchUp = await buildCatchUp(ctx.account.id, { days: catchUpDays(args['days']), profileId });
+      return catchUpText(catchUp, safeZone(ctx.timeZone));
+    },
   },
   {
     name: 'list_people',

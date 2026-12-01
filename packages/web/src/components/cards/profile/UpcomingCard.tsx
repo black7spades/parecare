@@ -79,8 +79,9 @@ function UpcomingEvents({ profileId }: { profileId: string }) {
                   📍 Directions
                 </a>
               ) : null}
-              {nextAppt && e.id === nextApptEvent?.id && (nextAppt.provider?.phone || (nextAppt.bring_documents ?? []).length) ? (
+              {nextAppt && e.id === nextApptEvent?.id ? (
                 <span className="basis-full flex flex-wrap gap-x-3 pl-0.5 text-xs text-muted">
+                  <Link to={`appointments/${nextAppt.id}/ready`} className={CONTACT_LINK}>Get ready</Link>
                   {nextAppt.provider?.phone ? (
                     <a href={`tel:${nextAppt.provider.phone.replace(/[^0-9+]/g, '')}`} className={`${CONTACT_LINK}`} aria-label={`Call ${nextAppt.provider.name} on ${nextAppt.provider.phone}`}>
                       {nextAppt.provider.phone}

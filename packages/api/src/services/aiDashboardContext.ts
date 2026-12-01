@@ -1,3 +1,4 @@
+import { buildCatchUp, catchUpText } from './catchUp';
 import { db } from '../config/database';
 import { reachAction, supplyContext, taskContacts, type NextAction } from './alertContacts';
 import { longOpenStays, profilesInHospital } from './hospitalStays';
@@ -380,7 +381,14 @@ export async function buildDashboardContext(
     return { context: header, profileCount: 0, attentionCount: 0 };
   }
 
-  const context = [header, `## Everyone in their care`, ...data.profiles.map((p) => profileBlock(p, timeZone))].join('\n\n');
+  // What changed this week, so "what's new?" is answered from the same
+  // catch-up as the dashboard card. With many people, only those worth a look.
+  const catchUp = await buildCatchUp(account.id, { days: 7 });
+  const many = catchUp.people.length > 20;
+  const shown = many ? { ...catchUp, people: catchUp.people.filter((p) => p.worrying) } : catchUp;
+  const changed = `## What changed this week${many ? ', people worth a look only' : ''}\n${catchUpText(shown, timeZone).replace(/^# .*\n\n/, '').replace(/^## /gm, '### ')}`;
+
+  const context = [header, changed, `## Everyone in their care`, ...data.profiles.map((p) => profileBlock(p, timeZone))].join('\n\n');
   return { context, profileCount: data.profiles.length, attentionCount: data.attentionCount };
 }
 

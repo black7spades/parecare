@@ -21,6 +21,7 @@ import { CareNeedsPage } from './pages/app/profile/CareNeedsPage';
 import { PlanReviewPage } from './pages/PlanReviewPage';
 import { SharedPage } from './pages/SharedPage';
 import { AppointmentsPage } from './pages/app/profile/AppointmentsPage';
+import { AppointmentReadyPage } from './pages/app/profile/AppointmentReadyPage';
 import { EmergencySheetPage } from './pages/app/profile/EmergencySheetPage';
 import { QuestionsPage } from './pages/app/profile/QuestionsPage';
 import { ProvidersPage } from './pages/app/profile/ProvidersPage';
@@ -198,6 +199,7 @@ export const router = createBrowserRouter([
           { path: 'tasks', element: <TasksPage /> },
           { path: 'health-status', element: <Navigate to="../conditions" replace /> },
           { path: 'appointments', element: <AppointmentsPage /> },
+          { path: 'appointments/:appointmentId/ready', element: <AppointmentReadyPage /> },
           { path: 'calendar', element: <CalendarPage /> },
           { path: 'mar', element: <MarPage /> },
           { path: 'messages', element: <MessagesPage /> },

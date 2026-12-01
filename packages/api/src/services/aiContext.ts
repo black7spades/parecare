@@ -1,3 +1,4 @@
+import { buildPrepPack, prepPackText } from './appointmentPrep';
 import { db } from '../config/database';
 import { emergencyContactLines } from './emergencyContacts';
 import { dateInZone, formatInZone } from '../lib/timezone';
@@ -418,6 +419,19 @@ export async function buildProfileContext(
           })
           .join('\n')
     );
+  }
+
+  // The next visit in the coming three days, with its notes to take along,
+  // so "get me ready for tomorrow" is answered from the same pack as the page.
+  const nextVisit = (await db('appointments')
+    .where({ care_profile_id: profileId, status: 'scheduled' })
+    .where('starts_at', '>=', now)
+    .where('starts_at', '<', new Date(now.getTime() + 3 * 24 * 3600 * 1000))
+    .orderBy('starts_at', 'asc')
+    .first('id')) as { id: string } | undefined;
+  if (nextVisit) {
+    const pack = await buildPrepPack(profileId, nextVisit.id, access, timeZone);
+    if (pack) sections.push(`## Next visit, getting ready\nThe Get ready page for this visit is at /app/${profileId}/appointments/${nextVisit.id}/ready.\n\n${prepPackText(pack, timeZone).replace(/^# /m, '### ').replace(/^## /gm, '#### ')}`);
   }
 
   if (circle.length) {

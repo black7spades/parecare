@@ -30,7 +30,8 @@ export type NotificationKind =
   | 'dose_overdue'
   | 'dose_not_given'
   | 'care_plan_ready'
-  | 'outcome_due';
+  | 'outcome_due'
+  | 'visit_ready';
 
 export interface NotificationItem {
   /** Stable identifier, also used to record reads and deliveries. */
@@ -89,7 +90,8 @@ function wanted(kind: NotificationKind, prefs: Required<NotificationPrefs>): boo
   if (kind === 'activity') return prefs.activity;
   // A refused, held or omitted dose is the same worry as a missed one.
   if (kind === 'dose_overdue' || kind === 'dose_not_given') return prefs.dose_overdue;
-  if (kind === 'outcome_due') return prefs.outcomes;
+  // Appointments: the nudge to get ready before, and to say how it went after.
+  if (kind === 'outcome_due' || kind === 'visit_ready') return prefs.outcomes;
   // A plan the account asked for finishing is a direct answer to their own
   // action, so it is always surfaced regardless of the activity preference.
   if (kind === 'care_plan_ready') return true;
@@ -150,7 +152,11 @@ export async function gatherNotifications(
   const now = new Date();
   const startOfDay = startOfDayInZone(now, tz);
 
-  const [auditRows, medRows, adminRows, readRows, planJobRows, outcomeRows] = await Promise.all([
+  // Visits today or tomorrow on their clock: the night before, the notes to
+  // take along are ready. A cancelled or moved visit drops off by itself.
+  const endOfTomorrow = new Date(startOfDay.getTime() + 2 * 24 * 60 * 60 * 1000);
+
+  const [auditRows, medRows, adminRows, readRows, planJobRows, outcomeRows, visitRows] = await Promise.all([
     prefs.activity
       ? db('audit_log')
           .leftJoin('accounts', 'audit_log.actor_account_id', 'accounts.id')
@@ -223,6 +229,16 @@ export async function gatherNotifications(
           .whereNotExists(db('reminders').whereRaw('reminders.appointment_id = ap.id'))
           .orderBy('ap.starts_at', 'desc')
           .select('ap.id', 'ap.care_profile_id', 'ap.title', 'ap.starts_at', 'ap.ends_at', 'p.name as provider_name')
+      : Promise.resolve([]),
+    prefs.outcomes
+      ? db('appointments as ap')
+          .leftJoin('providers as p', 'ap.provider_id', 'p.id')
+          .whereIn('ap.care_profile_id', livingIds)
+          .where('ap.status', 'scheduled')
+          .where('ap.starts_at', '>=', now)
+          .where('ap.starts_at', '<', endOfTomorrow)
+          .orderBy('ap.starts_at', 'asc')
+          .select('ap.id', 'ap.care_profile_id', 'ap.title', 'ap.starts_at', 'p.name as provider_name')
       : Promise.resolve([]),
   ]);
 
@@ -350,6 +366,28 @@ export async function gatherNotifications(
       missed_count: null,
       urgent: false,
       created_at: new Date(ap.ends_at ?? new Date(new Date(ap.starts_at).getTime() + 60 * 60 * 1000)).toISOString(),
+      read: read.has(key),
+      record_id: ap.id,
+    });
+  }
+
+  for (const ap of visitRows as Array<{ id: string; care_profile_id: string; title: string; starts_at: Date; provider_name: string | null }>) {
+    const key = `visit_ready:${ap.id}`;
+    // Dated the start of the day before, so it sits with that evening's news.
+    const dayBefore = new Date(startOfDayInZone(new Date(ap.starts_at), tz).getTime() - 24 * 60 * 60 * 1000);
+    items.push({
+      key,
+      kind: 'visit_ready',
+      profile_id: ap.care_profile_id,
+      profile_name: nameById.get(ap.care_profile_id) ?? 'Unknown',
+      actor_name: null,
+      action: null,
+      entity_type: 'appointments',
+      summary: ap.provider_name ? `${ap.title} with ${ap.provider_name}` : ap.title,
+      medication_name: null,
+      missed_count: null,
+      urgent: false,
+      created_at: (dayBefore < now ? dayBefore : now).toISOString(),
       read: read.has(key),
       record_id: ap.id,
     });
@@ -496,6 +534,7 @@ const ENTITY_PAGES: Record<string, string> = {
 /** The in-app path a notification points at. */
 export function notificationPath(item: NotificationItem): string {
   if (item.kind === 'outcome_due') return `/app/${item.profile_id}/appointments?outcome=${item.record_id ?? ''}`;
+  if (item.kind === 'visit_ready') return `/app/${item.profile_id}/appointments/${item.record_id ?? ''}/ready`;
   if (item.kind === 'dose_overdue' || item.kind === 'dose_not_given') return `/app/${item.profile_id}/mar`;
   const page = ENTITY_PAGES[item.entity_type ?? ''] ?? '';
   // Opens the record itself when the alert is about one.
@@ -541,6 +580,9 @@ export function notInStockText(item: Pick<NotificationItem, 'profile_name' | 'me
 export function notificationText(item: NotificationItem, timeZone?: string | null): string {
   if (item.key.startsWith('test:')) {
     return 'If you can read this, this channel works.';
+  }
+  if (item.kind === 'visit_ready') {
+    return `${item.profile_name} has ${item.summary ?? 'an appointment'} coming up. The notes to take along are ready.`;
   }
   if (item.kind === 'outcome_due') {
     return `How did ${item.profile_name}'s appointment go? ${item.summary ?? ''}`.trim();

@@ -20,7 +20,7 @@ import { CONTACT_LINK } from '../../components/ContactStrip';
 
 interface NotificationItem {
   key: string;
-  kind: 'activity' | 'supply_low' | 'supply_out' | 'dose_overdue' | 'dose_not_given' | 'care_plan_ready' | 'outcome_due';
+  kind: 'activity' | 'supply_low' | 'supply_out' | 'dose_overdue' | 'dose_not_given' | 'care_plan_ready' | 'outcome_due' | 'visit_ready';
   record_id?: string | null;
   profile_id: string;
   profile_name: string;
@@ -63,6 +63,9 @@ const ENTITY_TARGETS: Record<string, { page: string; noun: string }> = {
 const VERBS: Record<string, string> = { created: 'added', updated: 'updated', deleted: 'removed' };
 
 function itemText(item: NotificationItem): string {
+  if (item.kind === 'visit_ready') {
+    return `${item.profile_name} has ${item.summary ?? 'an appointment'} coming up. The notes to take along are ready.`;
+  }
   if (item.kind === 'outcome_due') {
     return `How did ${item.profile_name}'s appointment go? ${item.summary ?? ''}`.trim();
   }
@@ -95,6 +98,8 @@ function itemPath(item: NotificationItem): string {
   if (item.kind === 'dose_overdue' || item.kind === 'dose_not_given' || item.entity_type === DOSE_ENTITY) return `/app/${item.profile_id}/mar`;
   // How an appointment went is recorded on the appointment itself.
   if (item.kind === 'outcome_due') return `/app/${item.profile_id}/appointments?outcome=${item.record_id ?? ''}`;
+  // The night before a visit: the notes to take along.
+  if (item.kind === 'visit_ready') return `/app/${item.profile_id}/appointments/${item.record_id ?? ''}/ready`;
   const page = ENTITY_TARGETS[item.entity_type ?? '']?.page ?? '';
   return `/app/${item.profile_id}${page ? `/${page}` : ''}`;
 }

@@ -40,6 +40,7 @@ function deathsSentence(deaths: DeathChange[]): string {
   return out.join(' ');
 }
 import { AttentionPanel } from '../../components/AttentionPanel';
+import { CatchUpCard } from '../../components/CatchUpCard';
 import { useAiStatus, usePareOn, AI_WARMING_MESSAGE } from '../../lib/aiStatus';
 import { PareOffNote } from '../../components/PareOffNote';
 import { BulkLinkProviderPicker, BulkLinkAddressPicker, BulkLinkOwnerPicker, BulkLinkCarerPicker } from './homeboard/BulkLinkPickers';
@@ -346,6 +347,7 @@ export function Dashboard() {
       ) : (
         <>
           <AttentionPanel />
+          <CatchUpCard />
           {roundPeople >= 2 ? (
             <div className="flex flex-wrap items-center gap-3 rounded-lg border border-border bg-card px-4 py-3">
               <p className="text-sm text-ink">

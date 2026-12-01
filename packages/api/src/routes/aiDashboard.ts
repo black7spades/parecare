@@ -6,6 +6,7 @@ import { requireAccountRight } from '../middleware/accountRights';
 import { requireFeature } from '../middleware/subscriptionGate';
 import { sendDashboardMessage } from '../services/ai';
 import type { ChatMessage } from '../services/ai';
+import { buildCatchUp, catchUpDays } from '../services/catchUp';
 import { accessibleProfiles, buildDashboardContext, countAttentionItems, gatherAttentionItems, getDismissedKeys } from '../services/aiDashboardContext';
 import { gatherHealthAlerts } from '../services/healthAlerts';
 import { buildProfileContext } from '../services/aiContext';
@@ -33,6 +34,15 @@ aiDashboardRouter.get('/attention', requireAuth, async (req, res) => {
   const tz = typeof req.query['tz'] === 'string' ? req.query['tz'] : (req.account!.timezone ?? null);
   const items = await gatherAttentionItems(req.account!.id, tz);
   res.json({ count: items.length, items });
+});
+
+/**
+ * What changed across everyone in their care over the last week, fortnight
+ * or month: worry first, then what happened, then what is coming.
+ */
+aiDashboardRouter.get('/catch-up', requireAuth, async (req, res) => {
+  const catchUp = await buildCatchUp(req.account!.id, { days: catchUpDays(req.query['days']) });
+  res.json(catchUp);
 });
 
 /**

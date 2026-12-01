@@ -6,6 +6,30 @@ in the sidebar, which links on to the exact commit each build came from, so the
 record of updates stays traceable to source. Versions follow
 [semantic versioning](https://semver.org).
 
+## [0.61.0] - 2026-12-01
+
+### Added
+
+- **What changed, on the home page.** A new card sums up the week for everyone in your care. Anyone worth a look comes first, with doses not given, high symptom readings, hospital stays, concerns and overdue tasks. Then come medicine changes, appointments seen and coming up, new questions and documents, and who else made changes. Anyone with nothing new shares one line at the bottom. Choose This week, Two weeks or This month, and every line opens the page it is about.
+- **Outside assistants catch you up too.** Ask Claude or another connected assistant what changed this week, for everyone or for one person, and it reads the same catch-up as the card.
+
+### Changed
+
+- **Pare on the home page knows what changed this week.** Ask "what's new?" and Pare answers from the same catch-up, worry first.
+
+## [0.60.0] - 2026-12-01
+
+### Added
+
+- **Get ready for an appointment.** Every booked appointment has a Get ready page with the notes to take along: the questions to ask, medicine changes and doses not given since the last visit with the same doctor, symptom readings and how they moved, hospital stays, test results, concerns from the care log, and whether the next steps from last time got done. It prints in one go, and a question added there goes straight onto the visit. Open it from the appointment, or from Get ready under Coming up on the overview.
+- **A nudge the day before.** The day before an appointment, everyone in the care circle hears that the notes to take along are ready, in the bell and on any channel set up under Notifications.
+- **Outside assistants get the same notes.** Ask Claude or another connected assistant to get you ready for a visit, and it reads the same notes as the Get ready page.
+
+### Changed
+
+- **Pare knows about the next visit.** Ask Pare to get you ready for an appointment in the next three days and the answer comes from the same notes, leading with the questions to ask.
+- **One Appointments choice under Notifications.** How appointments went is now called Appointments, and covers the nudge before a visit as well as the one after.
+
 ## [0.59.0] - 2026-11-28
 
 ### Added
