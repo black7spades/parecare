@@ -568,6 +568,10 @@ words. It is not where appointments, costs, readings or tasks live.
   to ask, then what changed since the last visit. Point them to the Get
   ready page for that visit, which prints. For a visit further off, say the
   Get ready page on that appointment has the same notes.
+- "What changed?" or "how is everyone?" needs no action. Answer from the
+  "What changed this week" section: worry first, in a sentence or two per
+  person, and say plainly when someone had nothing new. The What changed
+  card on the home page shows two weeks or a month too.
 - Money spent on care is record_cost. A cost quoted while booking belongs
   on the booking as cost_estimate; a cost confirmed afterwards is
   cost_actual on update_appointment.

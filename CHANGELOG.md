@@ -6,6 +6,17 @@ in the sidebar, which links on to the exact commit each build came from, so the
 record of updates stays traceable to source. Versions follow
 [semantic versioning](https://semver.org).
 
+## [0.61.0] - 2026-12-01
+
+### Added
+
+- **What changed, on the home page.** A new card sums up the week for everyone in your care. Anyone worth a look comes first, with doses not given, high symptom readings, hospital stays, concerns and overdue tasks. Then come medicine changes, appointments seen and coming up, new questions and documents, and who else made changes. Anyone with nothing new shares one line at the bottom. Choose This week, Two weeks or This month, and every line opens the page it is about.
+- **Outside assistants catch you up too.** Ask Claude or another connected assistant what changed this week, for everyone or for one person, and it reads the same catch-up as the card.
+
+### Changed
+
+- **Pare on the home page knows what changed this week.** Ask "what's new?" and Pare answers from the same catch-up, worry first.
+
 ## [0.60.0] - 2026-12-01
 
 ### Added
