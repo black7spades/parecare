@@ -28,6 +28,7 @@ import {
 } from '../services/booking';
 import { createTask, findSameBookingTask, joinTask } from '../services/tasks';
 import { answerQuestions, questionsForAppointments } from '../services/questions';
+import { buildPrepPack } from '../services/appointmentPrep';
 import { refreshReferrals } from '../services/documentDates';
 import { sendShareEmail } from '../services/email';
 import {
@@ -457,6 +458,20 @@ appointmentsRouter.patch('/:appointmentId', requireAuth, async (req, res) => {
     }
     throw err;
   }
+});
+
+/**
+ * Getting ready for one appointment: what changed since the last visit with
+ * the same contact, the questions to ask and what to bring, in one pack.
+ */
+appointmentsRouter.get('/:appointmentId/prep', requireAuth, async (req, res) => {
+  const asked = typeof req.query['tz'] === 'string' ? req.query['tz'] : null;
+  const pack = await buildPrepPack(String(req.params['id']), String(req.params['appointmentId']), req.careAccess ?? null, isValidTimeZone(asked) ? asked : tzOf(req));
+  if (!pack) {
+    res.status(404).json({ error: 'That appointment could not be found. It may have been deleted.', code: 'NOT_FOUND' });
+    return;
+  }
+  res.json({ pack });
 });
 
 /**

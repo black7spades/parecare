@@ -20,6 +20,22 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.60.0',
+    date: '2026-12-01',
+    summary: 'Every appointment has a Get ready page with the notes to take along, and a nudge arrives the day before.',
+    groups: [
+      { heading: 'Added', items: [
+        'Get ready for an appointment. Every booked appointment has a Get ready page with the notes to take along: the questions to ask, medicine changes and doses not given since the last visit with the same doctor, symptom readings and how they moved, hospital stays, test results, concerns from the care log, and whether the next steps from last time got done. It prints in one go, and a question added there goes straight onto the visit. Open it from the appointment, or from Get ready under Coming up on the overview.',
+        'A nudge the day before. The day before an appointment, everyone in the care circle hears that the notes to take along are ready, in the bell and on any channel set up under Notifications.',
+        'Outside assistants get the same notes. Ask Claude or another connected assistant to get you ready for a visit, and it reads the same notes as the Get ready page.',
+      ] },
+      { heading: 'Changed', items: [
+        'Pare knows about the next visit. Ask Pare to get you ready for an appointment in the next three days and the answer comes from the same notes, leading with the questions to ask.',
+        'One Appointments choice under Notifications. How appointments went is now called Appointments, and covers the nudge before a visit as well as the one after.',
+      ] },
+    ],
+  },
+  {
     version: '0.59.0',
     date: '2026-11-28',
     summary: 'The care log has its own page, and the overview shows only the latest five entries.',

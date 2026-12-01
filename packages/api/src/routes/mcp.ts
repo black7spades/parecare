@@ -15,6 +15,7 @@ import {
 } from '../services/aiActions';
 import { buildProfileContext } from '../services/aiContext';
 import { addPracticeMember } from '../services/providerPractices';
+import { buildPrepPack, findAppointment, prepPackText } from '../services/appointmentPrep';
 import { BUILT_IN_PROVIDER_TYPES } from '../lib/providerTypes';
 import { formatInZone, dateInZone } from '../lib/timezone';
 import { GUIDE_PROMPTS, RECORDING_GUIDE, recordingInstructions, recordingSkill } from '../services/assistantGuide';
@@ -391,6 +392,39 @@ const READ_TOOLS: ToolDef[] = [
     },
     write: false,
     run: recordsBetween,
+  },
+  {
+    name: 'prepare_for_appointment',
+    title: 'Get ready for an appointment',
+    description:
+      'Everything to take to one appointment: medicine changes and doses not given since the last visit with the same doctor or service, symptom readings with how they moved, hospital stays, test results, concerns from the care log, what the last visit set in motion and whether it got done, the questions to ask and what to bring. With no "which" or "on", it picks the next appointment.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        person: PERSON_PROP,
+        which: { type: 'string', description: 'Which appointment, in their words: "next", part of its title, or who it is with, e.g. "neurologist" or "Dr Patel". Leave out for the next one.' },
+        on: { type: 'string', description: 'The day of the appointment, YYYY-MM-DD, when they name a day.' },
+      },
+      required: ['person'],
+      additionalProperties: false,
+    },
+    write: false,
+    run: async (args, ctx) => {
+      const target = await resolvePerson(args['person'], ctx.account);
+      if (!target.ok) return target.message.replace('Nothing was saved: ', '');
+      const found = await findAppointment(target.profileId, {
+        which: typeof args['which'] === 'string' ? args['which'] : null,
+        on: typeof args['on'] === 'string' ? args['on'] : null,
+      });
+      if (!found) return `No upcoming appointment for ${target.name} matches that. Use get_person to see their appointments, or book_appointment to add one.`;
+      if ('ambiguous' in found) {
+        const zone = safeZone(ctx.timeZone);
+        return `${target.name} has ${found.ambiguous.length} appointments that day: ${found.ambiguous.map((a) => `${a.title} at ${formatInZone(new Date(a.starts_at), zone)}`).join('; ')}. Ask the user which one, then call again with "which".`;
+      }
+      const pack = await buildPrepPack(target.profileId, found.id, target.access, ctx.timeZone);
+      if (!pack) return 'That appointment could not be found.';
+      return `${prepPackText(pack, safeZone(ctx.timeZone))}\n\nThe same page, ready to print, is in PareCare under ${target.name}'s appointments: Get ready.`;
+    },
   },
   {
     name: 'list_people',

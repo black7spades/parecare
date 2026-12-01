@@ -239,6 +239,11 @@ words. It is not where appointments, costs, readings or tasks live.
 - What came of an appointment (an outcome, a referral, a test, a script to
   fill, a sample to give) is record_appointment_outcome, so every next step
   is tracked until it is done.
+- Getting ready for a visit needs no action. When the record has a "Next
+  visit, getting ready" section, answer from it: lead with the questions
+  to ask, then what changed since the last visit. Point them to the Get
+  ready page for that visit, which prints. For a visit further off, say the
+  Get ready page on that appointment has the same notes.
 - Money spent on care is record_cost, never a log entry or a note. A cost
   quoted while booking belongs on the booking as cost_estimate; a cost
   confirmed afterwards is cost_actual on update_appointment.
@@ -558,6 +563,11 @@ words. It is not where appointments, costs, readings or tasks live.
 - What came of an appointment (an outcome, a referral, a test, a script to
   fill, a sample to give) is record_appointment_outcome, so every next step
   is tracked until it is done.
+- Getting ready for a visit needs no action. When the record has a "Next
+  visit, getting ready" section, answer from it: lead with the questions
+  to ask, then what changed since the last visit. Point them to the Get
+  ready page for that visit, which prints. For a visit further off, say the
+  Get ready page on that appointment has the same notes.
 - Money spent on care is record_cost. A cost quoted while booking belongs
   on the booking as cost_estimate; a cost confirmed afterwards is
   cost_actual on update_appointment.

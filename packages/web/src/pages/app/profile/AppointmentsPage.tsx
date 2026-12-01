@@ -649,6 +649,10 @@ export function AppointmentsPage() {
             { label: 'Actual cost', value: current.cost_actual != null ? `$${current.cost_actual.toFixed(2)}` : null },
           ]}
           links={[
+            // Before the visit: what changed since the last one, ready to take along.
+            ...(current.starts_at && current.status === 'scheduled'
+              ? [{ label: 'Get ready', value: 'Notes to take along', to: `/app/${profile.id}/appointments/${current.id}/ready` }]
+              : []),
             ...(current.telehealth_link ? [{ label: 'Video call', value: 'Join the video call', href: current.telehealth_link }] : []),
             ...(current.medical_condition_id && conditionName(current.medical_condition_id)
               ? [{ label: 'Condition', value: conditionName(current.medical_condition_id), to: `/app/${profile.id}/conditions?record=${current.medical_condition_id}` }]
