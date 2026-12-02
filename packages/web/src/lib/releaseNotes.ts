@@ -20,6 +20,36 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.62.0',
+    date: '2026-12-02',
+    summary: 'A Next visit card on the overview gets the next appointment ready, and shows only what that visit needs.',
+    groups: [
+      { heading: 'Added', items: [
+        'Next visit, on the overview. A new card gets the next appointment ready right on the overview: when and where, the questions to ask with a box to add more, what to bring, what changed since the last visit, and the outcome of that visit. Three days before, it moves to the top and opens out. Until then it stays one line.',
+        'It knows a new place from a regular one. Directions show only for a place nobody has been to for this person, and the phone number, the expected cost and a first-visit checklist show only for someone not seen before. Already know the way somewhere? Tap I know the way and directions stay hidden for that place.',
+        'Choose what the card shows. In Edit view the card turns over. Pick how many days ahead it moves to the top, and for each part whether it shows always, only when the visit is new, or never. Each person in your care keeps their own choices, and Reset to the usual puts the card back.',
+      ] },
+      { heading: 'Changed', items: [
+        'The Next appointment tile opens Get ready. Tap it to go straight to getting ready for that visit.',
+        'Coming up is just the list again. Getting ready for the next visit now lives on the Next visit card.',
+      ] },
+      { heading: 'Fixed', items: [
+        'Addresses on Get ready show once. The place for a visit no longer repeats itself on the Get ready page and its printout.',
+      ] },
+    ],
+  },
+  {
+    version: '0.61.1',
+    date: '2026-12-02',
+    summary: 'Records of how a service treated someone are no longer held back, and Get ready questions say why when they do not save.',
+    groups: [
+      { heading: 'Fixed', items: [
+        'Questions on the Get ready page say why they did not save. If the wording reads as sharp, the page shows the reason and a calmer rewrite to use with one click, in place of a wrong hint about the connection.',
+        'The tone check no longer stops a record of how someone was treated. Writing down that a receptionist was rude or a specialist was dismissive goes straight through, however blunt. The check still steps in when family members turn on each other.',
+      ] },
+    ],
+  },
+  {
     version: '0.61.0',
     date: '2026-12-01',
     summary: 'A What changed card on the home page sums up the week for everyone in your care, worry first.',

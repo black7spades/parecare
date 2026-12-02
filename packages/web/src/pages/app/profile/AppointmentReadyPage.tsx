@@ -1,12 +1,12 @@
-import { useState, type ReactNode } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { Link, useLocation, useParams, useSearchParams } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { api } from '../../../api/client';
 import { Button } from '../../../components/ui/Button';
-import { Input } from '../../../components/ui/Input';
 import { SortableTh } from '../../../components/data/SortableTh';
 import { useDataView, type DataSort } from '../../../components/data/useDataView';
 import { CONTACT_LINK } from '../../../components/ContactStrip';
+import { AddVisitQuestion } from '../../../components/AddVisitQuestion';
 import { browserTimeZone, formatDateOnly } from '../../../lib/datetime';
 import { format } from '../../../lib/dateFormat';
 import { useProfile } from './ProfileLayout';
@@ -143,9 +143,9 @@ function PrepTable<T>({ rows, columns, getId, defaultSort }: { rows: T[]; column
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Section({ id, title, children }: { id?: string; title: string; children: ReactNode }) {
   return (
-    <section className="card space-y-3 break-inside-avoid">
+    <section id={id} className="card space-y-3 break-inside-avoid scroll-mt-4">
       <h2 className="text-sm font-semibold text-ink">{title}</h2>
       {children}
     </section>
@@ -154,23 +154,25 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 export function AppointmentReadyPage() {
   const { appointmentId = '' } = useParams();
-  const { profile, canEdit } = useProfile();
-  const queryClient = useQueryClient();
+  const { profile, canEdit, careName } = useProfile();
   const tz = browserTimeZone();
   const key = ['appointment-prep', profile.id, appointmentId];
   const { data, isLoading, isError } = useQuery({
     queryKey: key,
     queryFn: () => api.get<{ pack: PrepPack }>(`/care-profiles/${profile.id}/appointments/${appointmentId}/prep${tz ? `?tz=${encodeURIComponent(tz)}` : ''}`),
   });
-  const [question, setQuestion] = useState('');
-  const addQuestion = useMutation({
-    mutationFn: () => api.post(`/care-profiles/${profile.id}/questions`, { title: question.trim(), appointment_id: appointmentId, no_infer: true }),
-    onSuccess: () => {
-      setQuestion('');
-      void queryClient.invalidateQueries({ queryKey: key });
-      void queryClient.invalidateQueries({ queryKey: ['questions', profile.id] });
-    },
-  });
+  // The Next visit card links here to print, or to one section.
+  const [params] = useSearchParams();
+  const { hash } = useLocation();
+  const printed = useRef(false);
+  useEffect(() => {
+    if (!data) return;
+    if (hash) document.getElementById(hash.slice(1))?.scrollIntoView();
+    if (params.get('print') === '1' && !printed.current) {
+      printed.current = true;
+      window.setTimeout(() => window.print(), 300);
+    }
+  }, [data, hash, params]);
 
   const back = (
     <Link to={`/app/${profile.id}/appointments?record=${appointmentId}`} className={`${CONTACT_LINK} text-sm`}>
@@ -230,21 +232,7 @@ export function AppointmentReadyPage() {
           ) : (
             <p className="text-sm text-muted">No questions written down yet.</p>
           )}
-          {canEdit ? (
-            <form
-              className="flex flex-wrap items-end gap-2 print:hidden"
-              onSubmit={(e) => {
-                e.preventDefault();
-                if (question.trim()) addQuestion.mutate();
-              }}
-            >
-              <div className="flex-1 min-w-[12rem]">
-                <Input label="Add a question for this visit" value={question} onChange={(e) => setQuestion(e.target.value)} maxLength={255} />
-              </div>
-              <Button type="submit" variant="secondary" size="sm" disabled={!question.trim() || addQuestion.isPending}>Add question</Button>
-            </form>
-          ) : null}
-          {addQuestion.isError ? <p className="text-xs text-red-700 dark:text-red-300">The question was not saved. Check the connection and add it again.</p> : null}
+          {canEdit ? <AddVisitQuestion profileId={profile.id} appointmentId={appointmentId} careName={careName} /> : null}
         </Section>
 
         {a.preparation || a.bring.length || a.interpreter_language ? (
@@ -263,7 +251,7 @@ export function AppointmentReadyPage() {
         ) : null}
 
         {p.last_visit ? (
-          <Section title={`Last visit, ${formatDateOnly(p.last_visit.starts_at.slice(0, 10))}`}>
+          <Section id="last-visit" title={`Last visit, ${formatDateOnly(p.last_visit.starts_at.slice(0, 10))}`}>
             <p className="text-sm text-ink">{p.last_visit.outcome ?? 'Nothing was written down about how it went.'}</p>
             {p.last_visit.next_steps.length ? (
               <PrepTable
@@ -286,7 +274,7 @@ export function AppointmentReadyPage() {
         ) : null}
 
         {p.medicine_changes.length ? (
-          <Section title={`Medicine changes: ${p.medicine_changes.length}`}>
+          <Section id="medicine-changes" title={`Medicine changes: ${p.medicine_changes.length}`}>
             <PrepTable
               rows={p.medicine_changes}
               getId={(c) => c.id}
@@ -306,7 +294,7 @@ export function AppointmentReadyPage() {
         ) : null}
 
         {p.doses_not_given.length ? (
-          <Section title="Doses not given">
+          <Section id="doses-not-given" title="Doses not given">
             <PrepTable
               rows={p.doses_not_given}
               getId={(d) => `${d.medication}:${d.status}`}
@@ -320,7 +308,7 @@ export function AppointmentReadyPage() {
         ) : null}
 
         {p.readings.length ? (
-          <Section title="Symptom readings, out of 10">
+          <Section id="symptom-readings" title="Symptom readings, out of 10">
             <PrepTable
               rows={p.readings}
               getId={(r) => `${r.condition}:${r.symptom}`}
@@ -338,7 +326,7 @@ export function AppointmentReadyPage() {
         ) : null}
 
         {p.hospital_stays.length ? (
-          <Section title="Hospital stays">
+          <Section id="hospital-stays" title="Hospital stays">
             <PrepTable
               rows={p.hospital_stays}
               getId={(s) => s.id}
@@ -353,7 +341,7 @@ export function AppointmentReadyPage() {
         ) : null}
 
         {p.test_results.length ? (
-          <Section title="Test results">
+          <Section id="test-results" title="Test results">
             <PrepTable
               rows={p.test_results}
               getId={(r) => r.id}
@@ -373,7 +361,7 @@ export function AppointmentReadyPage() {
         ) : null}
 
         {p.care_log_notes.length || p.condition_notes.length ? (
-          <Section title="Concerns and notes">
+          <Section id="concerns-and-notes" title="Concerns and notes">
             <PrepTable
               rows={[
                 ...p.care_log_notes.map((n) => ({ id: n.id, at: n.occurred_at, kind: LOG_WORDS[n.entry_type] ?? 'Note', about: '', note: [n.title, n.body].filter(Boolean).join(': ') })),
@@ -391,7 +379,7 @@ export function AppointmentReadyPage() {
           </Section>
         ) : null}
 
-        <Section title={`Medicines now: ${p.current_medicines.length}`}>
+        <Section id="medicines-now" title={`Medicines now: ${p.current_medicines.length}`}>
           {p.current_medicines.length ? (
             <PrepTable
               rows={p.current_medicines}

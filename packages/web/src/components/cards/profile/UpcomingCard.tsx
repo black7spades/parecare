@@ -4,10 +4,9 @@ import { useQuery } from '@tanstack/react-query';
 import { api } from '../../../api/client';
 import { CardShell } from '../CardShell';
 import type { CardProps } from '../types';
-import type { Appointment } from '../../../pages/app/profile/AppointmentsPage';
 import { CONTACT_LINK } from '../../ContactStrip';
 
-/** What is coming in the next fortnight. */
+/** What is coming in the next fortnight. Getting ready for the next visit is the Next visit card's job. */
 export function UpcomingCard({ profileId }: CardProps) {
   return (
     <CardShell>
@@ -36,13 +35,6 @@ function UpcomingEvents({ profileId }: { profileId: string }) {
       }>(`/care-profiles/${profileId}/calendar?from=${from.toISOString()}&to=${to.toISOString()}&tz=${encodeURIComponent(browserTimeZone() ?? '')}`),
   });
   const events = (data?.events ?? []).filter((e) => e.kind !== 'medication' && !e.completed).slice(0, 6);
-  // The next appointment says who to call and what to bring.
-  const { data: apptData } = useQuery({
-    queryKey: ['appointments', profileId],
-    queryFn: () => api.get<{ appointments: Appointment[] }>(`/care-profiles/${profileId}/appointments`),
-  });
-  const nextApptEvent = events.find((e) => e.kind === 'appointment');
-  const nextAppt = nextApptEvent ? (apptData?.appointments ?? []).find((a) => `appt-${a.id}` === nextApptEvent.id) : undefined;
   if (events.length === 0) {
     return <p className="text-sm text-muted">Nothing scheduled in the next two weeks.</p>;
   }
@@ -78,17 +70,6 @@ function UpcomingEvents({ profileId }: { profileId: string }) {
                 >
                   📍 Directions
                 </a>
-              ) : null}
-              {nextAppt && e.id === nextApptEvent?.id ? (
-                <span className="basis-full flex flex-wrap gap-x-3 pl-0.5 text-xs text-muted">
-                  <Link to={`appointments/${nextAppt.id}/ready`} className={CONTACT_LINK}>Get ready</Link>
-                  {nextAppt.provider?.phone ? (
-                    <a href={`tel:${nextAppt.provider.phone.replace(/[^0-9+]/g, '')}`} className={`${CONTACT_LINK}`} aria-label={`Call ${nextAppt.provider.name} on ${nextAppt.provider.phone}`}>
-                      {nextAppt.provider.phone}
-                    </a>
-                  ) : null}
-                  {(nextAppt.bring_documents ?? []).length ? <span>Bring: {nextAppt.bring_documents!.map((d) => d.label).join(', ')}</span> : null}
-                </span>
               ) : null}
             </li>
           );

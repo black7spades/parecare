@@ -4,6 +4,7 @@ import { NeurotypesCard } from './profile/NeurotypesCard';
 import { SubstanceUseCard } from './profile/SubstanceUseCard';
 import { PoaCardSlot } from './profile/PoaCard';
 import { UpcomingCard } from './profile/UpcomingCard';
+import { NextVisitCard } from './profile/NextVisitCard';
 import { HealthCard } from './profile/HealthCard';
 import { HealthSpendCard } from './profile/HealthSpendCard';
 import { CareLogCard } from './profile/CareLogCard';
@@ -43,6 +44,8 @@ export const PROFILE_CARDS: CardDefinition[] = [
     // A cat cannot appoint anybody.
     shows: (ctx) => ctx.profile.kind !== 'pet',
   },
+  // The soonest visit made ready; it leads in the days before (see OverviewPage).
+  { key: 'next-visit', label: 'Next visit', Component: NextVisitCard },
   { key: 'upcoming', label: 'Coming up', Component: UpcomingCard },
   { key: 'health', label: 'Current health', Component: HealthCard },
   {

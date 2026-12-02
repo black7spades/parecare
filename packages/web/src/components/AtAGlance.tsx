@@ -111,7 +111,13 @@ export function AtAGlance({ profileId }: { profileId: string }) {
 
   return (
     <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-      <Tile to={`${base}/appointments`} label="Next appointment" value={apptValue} detail={apptDetail} />
+      {/* The next appointment opens straight onto getting ready for it. */}
+      <Tile
+        to={nextAppt?.id.startsWith('appt-') ? `${base}/appointments/${nextAppt.id.slice(5)}/ready` : `${base}/appointments`}
+        label="Next appointment"
+        value={apptValue}
+        detail={apptDetail}
+      />
       <Tile to={`${base}/mar`} label="Medications today" value={medValue} />
       <Tile to={`${base}/tasks`} label="Tasks" value={taskValue} detail={taskDetail} />
       <Tile

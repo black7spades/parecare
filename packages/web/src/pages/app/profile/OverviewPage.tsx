@@ -8,6 +8,7 @@ import { Modal } from '../../../components/ui/Modal';
 import { AttentionPanel } from '../../../components/AttentionPanel';
 import { AtAGlance } from '../../../components/AtAGlance';
 import { freshCardKeys, useRecentActivity } from '../../../components/cards/profile/RecentActivityCard';
+import { nextVisitTiming, useNextVisit } from '../../../components/cards/profile/NextVisitCard';
 import { CardLayout } from '../../../components/cards/CardLayout';
 import { PROFILE_CARDS, PROFILE_CARD_KEYS } from '../../../components/cards/registry';
 import { orderBySituation } from '../../../components/cards/ordering';
@@ -89,6 +90,12 @@ export function OverviewPage() {
   const freshSig = [...fresh].sort().join(',');
   const [cardOrder, setCardOrder] = useState<string[]>(() => cardOrderFor(orderKey, situation, fresh, access));
   const [collapsed, setCollapsed] = useState<Set<string>>(() => loadCollapsed(collapsedKey));
+  // The next visit leads in the days before it, as close as the person chose,
+  // even over an arrangement they saved: the choice of days is how they say
+  // so. It opens out too, and on the day it carries the new dot. While
+  // arranging, the cards sit where they were put so the arrows make sense.
+  const nextVisit = useNextVisit(profile.id);
+  const visitTiming = nextVisitTiming(nextVisit.data);
 
   // Moving from one person to another keeps this component mounted, so the
   // arrangement has to be re-read or the previous person's stays on screen. The
@@ -215,9 +222,9 @@ export function OverviewPage() {
       <CardLayout
         cards={PROFILE_CARDS}
         ctx={cardContext}
-        order={cardOrder}
-        collapsed={collapsed}
-        fresh={fresh}
+        order={visitTiming.leads && !editView ? ['next-visit', ...cardOrder.filter((k) => k !== 'next-visit')] : cardOrder}
+        collapsed={visitTiming.leads && !editView && collapsed.has('next-visit') ? new Set([...collapsed].filter((k) => k !== 'next-visit')) : collapsed}
+        fresh={visitTiming.today ? new Set([...fresh, 'next-visit']) : fresh}
         editView={editView}
         onToggle={toggleCollapse}
         onMove={moveCard}
