@@ -4,13 +4,13 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { format } from '../../../lib/dateFormat';
 import { api } from '../../../api/client';
 import { Button } from '../../../components/ui/Button';
-import { PencilIcon, TrashIcon } from '../../../components/ui/icons';
 import { Input, Textarea } from '../../../components/ui/Input';
 import { Modal } from '../../../components/ui/Modal';
 import { LinkedText } from '../../../components/LinkedText';
 import { RecordPanel } from '../../../components/record/RecordPanel';
 import { RECORD_ROW_CLASS, useRecordPanel } from '../../../components/record/useRecordPanel';
 import { useHiddenIds, useUndoStore } from '../../../stores/undo';
+import { useAuthStore } from '../../../stores/auth';
 import { CONTACT_LINK } from '../../../components/ContactStrip';
 import { LOG_ENTRY_TYPES, SENTIMENTS, entryTypeLabel, sentimentEmoji, sentimentLabel, type CareLogEntry } from '../../../lib/care';
 
@@ -162,12 +162,13 @@ export function CareLogSection({
   });
 
   // Set or clear a person's own rating on one entry.
+  // The tone is set from the opened entry, so a failure is said there too.
   const setSentiment = useMutation({
     mutationFn: (vars: { id: string; sentiment: number | null }) =>
       api.patch(`/care-profiles/${profileId}/log/${vars.id}`, { sentiment: vars.sentiment }),
     onSuccess: invalidate,
-    onError: (err) => setActionError(err instanceof Error ? err.message : 'Failed to set the tone'),
   });
+  const myId = useAuthStore((s) => s.account?.id);
 
   const editMutation = useMutation({
     mutationFn: (entry: { id: string; entry_type: string; title: string | null; body: string; occurred_at: string }) =>
@@ -230,53 +231,53 @@ export function CareLogSection({
       return next;
     });
 
-  // One entry as a row. The card leaves out the tick box, since its bulk
-  // actions live on the care log page, and keeps a long entry to four lines;
-  // opening it shows the whole thing.
-  const renderRow = (entry: CareLogEntry) => (
-      <li key={entry.id} {...panel.rowProps(entry.id)} className={`flex gap-3 px-3 py-3 ${RECORD_ROW_CLASS}`}>
+  // One entry as a row: what kind, when, its tone if it has one, then what
+  // happened. Tapping it opens the whole entry, with Edit, Delete and the
+  // tone, so the row carries no controls of its own and reads cleanly on a
+  // phone. The writer is named only when it is someone else. The full page
+  // keeps the tick box for acting on several at once; the card keeps a long
+  // entry to three lines.
+  const renderRow = (entry: CareLogEntry) => {
+    const at = new Date(entry.occurred_at);
+    const when = format(at, at.getFullYear() === new Date().getFullYear() ? 'EEE d MMM, h:mm a' : 'EEE d MMM yyyy, h:mm a');
+    const byOther = entry.author_name && entry.author_account_id !== myId ? entry.author_name : null;
+    return (
+      <li key={entry.id} {...panel.rowProps(entry.id)} className={`flex gap-3 py-3 ${card ? 'px-0 sm:px-3' : 'px-3'} ${RECORD_ROW_CLASS}`}>
         {canEdit && !card ? (
           <input
             type="checkbox"
             aria-label={`Select entry ${entry.title ?? entryTypeLabel(entry.entry_type)}`}
-            className="mt-1 h-4 w-4 rounded border-border text-primary focus:ring-primary"
+            className="mt-1 h-4 w-4 shrink-0 rounded border-border text-primary focus:ring-primary"
             checked={selected.has(entry.id)}
+            onClick={(e) => e.stopPropagation()}
             onChange={() => toggleSelected(entry.id)}
           />
         ) : null}
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2 mb-1">
+          <p className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted">
             <span className="badge bg-primary-50 text-primary text-xs">{entryTypeLabel(entry.entry_type)}</span>
-            <span className="text-xs text-muted">
-              {entry.author_name ? `${entry.author_name}, ` : ''}{format(new Date(entry.occurred_at), 'd MMM yyyy, HH:mm')}
-            </span>
-            <SentimentControl
-              entry={entry}
-              canEdit={canEdit}
-              onSet={(sentiment) => setSentiment.mutate({ id: entry.id, sentiment })}
-            />
-          </div>
+            <span className="whitespace-nowrap">{when}</span>
+            {byOther ? <span>by {byOther}</span> : null}
+            {entry.sentiment != null ? (
+              <span className="text-sm leading-none" title={`Tone: ${sentimentLabel(entry.sentiment)}`} aria-label={`Tone: ${sentimentLabel(entry.sentiment)}`}>
+                {sentimentEmoji(entry.sentiment)}
+              </span>
+            ) : null}
+          </p>
           {entry.title ? <p className="text-sm font-medium text-ink">{entry.title}</p> : null}
-          <div className={`text-sm text-ink whitespace-pre-wrap ${card ? 'line-clamp-4' : ''}`}><LinkedText text={entry.body} profileId={profileId} canEdit={canEdit} /></div>
+          <div className={`text-sm text-ink whitespace-pre-wrap break-words ${card ? 'line-clamp-3' : ''}`}><LinkedText text={entry.body} profileId={profileId} canEdit={canEdit} /></div>
         </div>
-        {canEdit ? (
-          <div className="flex flex-col items-end gap-1 shrink-0">
-            <Button size="xs" variant="ghost" aria-label="Edit log entry" title="Edit" onClick={() => { setActionError(''); setEditing(entry); }}>
-              <PencilIcon />
-            </Button>
-            <Button size="xs" variant="ghost-danger" aria-label="Delete log entry" title="Delete" onClick={() => deleteEntries([entry])}>
-              <TrashIcon />
-            </Button>
-          </div>
-        ) : null}
       </li>
-  );
+    );
+  };
 
   const hasFilters = typeFilter.length > 0 || debouncedQ !== '' || from !== '' || to !== '';
 
   return (
-    <div className="card">
-      <h2 className={`text-base font-semibold text-ink ${intro ? 'mb-1' : 'mb-4'}`}>Care log</h2>
+    // On the overview the card already draws the box and the heading, so a
+    // second of each inside it only took width away from the entries.
+    <div className={card ? '' : 'card'}>
+      {card ? null : <h2 className={`text-base font-semibold text-ink ${intro ? 'mb-1' : 'mb-4'}`}>Care log</h2>}
       {intro ? <div className="mb-4">{intro}</div> : null}
 
       {canEdit ? (
@@ -294,7 +295,7 @@ export function CareLogSection({
             addMutation.mutate();
           }}
         >
-          <div className="flex gap-2">
+          <div className="flex flex-col gap-2 sm:flex-row">
             <select aria-label="Entry type" className={selectClass} value={entryType} onChange={(e) => setEntryType(e.target.value)}>
               {LOG_ENTRY_TYPES.map((t) => (
                 <option key={t.value} value={t.value}>
@@ -426,7 +427,7 @@ export function CareLogSection({
         </p>
       ) : card ? (
         <div className="space-y-2">
-          <ul className="rounded-md border border-border divide-y divide-border">{entries.map((entry) => renderRow(entry))}</ul>
+          <ul className="divide-y divide-border border-y border-border sm:rounded-md sm:border">{entries.map((entry) => renderRow(entry))}</ul>
           <p className="text-sm">
             <Link to={pagePath} className={CONTACT_LINK}>
               {total > entries.length ? `See the whole care log, all ${total} entries` : 'Open the care log'}
@@ -496,8 +497,9 @@ export function CareLogSection({
             { label: 'Title', value: panel.current.title },
             { label: 'What happened', value: panel.current.body },
             {
+              // Anyone who can edit sees the tone on the faces below instead.
               label: 'Tone',
-              value: panel.current.sentiment != null
+              value: !canEdit && panel.current.sentiment != null
                 ? `${sentimentEmoji(panel.current.sentiment)} ${sentimentLabel(panel.current.sentiment)}`
                 : null,
             },
@@ -519,55 +521,61 @@ export function CareLogSection({
             panel.close();
           }}
           onClose={panel.close}
-        />
+        >
+          {canEdit ? (
+            <ToneChoice
+              value={panel.current.sentiment}
+              saving={setSentiment.isPending}
+              failed={setSentiment.isError}
+              onSet={(sentiment) => setSentiment.mutate({ id: panel.current!.id, sentiment })}
+            />
+          ) : null}
+        </RecordPanel>
       ) : null}
     </div>
   );
 }
 
 /**
- * The emotional tone of an entry: an emoji read from the note by the
- * assistant, or set by a carer. Read-only viewers see the emoji; anyone who
- * can edit gets a small picker to set or correct it. A carer's choice always
- * wins over the analysed one.
+ * The emotional tone of an entry, set from the opened entry: one tap on a
+ * face. Pare reads a tone from the note in the background; a carer's choice
+ * always wins over it. Tapping the chosen face again clears it.
  */
-function SentimentControl({
-  entry,
-  canEdit,
+function ToneChoice({
+  value,
+  saving,
+  failed,
   onSet,
 }: {
-  entry: CareLogEntry;
-  canEdit: boolean;
+  value: number | null;
+  saving: boolean;
+  failed: boolean;
   onSet: (sentiment: number | null) => void;
 }) {
-  const has = entry.sentiment != null;
-  const source =
-    entry.sentiment_source === 'manual' ? 'set by a carer' : entry.sentiment_source === 'ai' ? 'read by Pare' : '';
-  const title = has ? `Tone: ${sentimentLabel(entry.sentiment as number)}${source ? ` · ${source}` : ''}` : 'No tone recorded yet';
-
-  if (!canEdit) {
-    return has ? (
-      <span title={title} aria-label={title} className="text-sm leading-none">
-        {sentimentEmoji(entry.sentiment as number)}
-      </span>
-    ) : null;
-  }
-
   return (
-    <select
-      aria-label="Tone for this entry"
-      title={title}
-      className="rounded border border-border bg-card px-1 py-0.5 text-xs text-muted focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-      value={has ? String(entry.sentiment) : ''}
-      onChange={(e) => onSet(e.target.value === '' ? null : Number(e.target.value))}
-    >
-      <option value="">Tone…</option>
-      {SENTIMENTS.map((s) => (
-        <option key={s.value} value={s.value}>
-          {s.emoji} {s.label}
-        </option>
-      ))}
-    </select>
+    <div className="space-y-1.5">
+      <p className="text-xs text-muted">Tone</p>
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Tone for this entry">
+        {SENTIMENTS.map((s) => {
+          const chosen = value === s.value;
+          return (
+            <Button
+              key={s.value}
+              type="button"
+              size="xs"
+              variant={chosen ? 'secondary' : 'ghost'}
+              aria-pressed={chosen}
+              disabled={saving}
+              onClick={() => onSet(chosen ? null : s.value)}
+            >
+              <span className="mr-1 text-sm leading-none" aria-hidden>{s.emoji}</span>
+              {s.label}
+            </Button>
+          );
+        })}
+      </div>
+      {failed ? <p className="text-xs text-red-700 dark:text-red-300" role="alert">The tone was not saved. Tap it again in a moment.</p> : null}
+    </div>
   );
 }
 
