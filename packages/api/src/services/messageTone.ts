@@ -11,8 +11,15 @@ import { isMessageToneGuardEnabled } from '../config/settings';
  *
  * It is deliberately permissive about hard subjects: disagreement about care,
  * bad news, concerns and firm boundaries are all fine when said without
- * contempt. It only stops a message that attacks a person, drags in unrelated
- * past conflict, or has nothing to do with the person's care.
+ * contempt. It only stops a message that attacks someone in the family or
+ * care circle, drags in unrelated past conflict, or has nothing to do with the
+ * person's care.
+ *
+ * It exists to keep family from getting bogged down in fights with each
+ * other. It never stops a record of how a service treated the person or the
+ * family: a rude receptionist, a dismissive specialist, a referral that went
+ * nowhere. Those are observations that need writing down and following up,
+ * and they pass however bluntly they are put.
  *
  * Fail-open: if the assistant is not configured, errors, or is too slow, the
  * message is allowed. The guard must never become a reason family cannot talk.
@@ -113,8 +120,9 @@ export async function reviewMessageTone(body: string, careName: string): Promise
   const system = [
     `You are the tone guard for PareCare, where a family coordinates the care of ${careName}.`,
     'You review one message a member is about to post to the others and decide whether it stays focused on care and is said without hostility.',
-    'ALLOW the message (this is the default) when it is about coordinating care, even if it is a disagreement, a concern, bad news, or a firm boundary, as long as it is not a personal attack. Plain, direct, and emotional are all fine.',
-    'ASK FOR A REVISION only when the message clearly does one of these: attacks or insults a person or their character; expresses contempt or hostility; drags in past grievances or old conflicts unrelated to the current care matter; or is off-topic venting that has nothing to do with caring for the person.',
+    'ALLOW the message (this is the default) when it is about coordinating care, even if it is a disagreement, a concern, bad news, or a firm boundary, as long as it is not a personal attack on someone in the family or care circle. Plain, direct, and emotional are all fine.',
+    'ALWAYS ALLOW observations about how a service, organisation or anyone working in one treated the person or the family: a doctor, specialist, nurse, receptionist, hospital, clinic, pharmacy, school, agency or government office. Calling their conduct rude, obnoxious, dismissive, careless, unhelpful or worse is a legitimate record that needs documenting and following up, not an attack, however blunt the wording. Never ask for a revision of these.',
+    'ASK FOR A REVISION only when the message clearly does one of these: attacks or insults another family member, someone in the care circle, or the person being cared for; expresses contempt or hostility toward them; drags in past family grievances or old conflicts unrelated to the current care matter; or is off-topic venting that has nothing to do with caring for the person.',
     'When you ask for a revision, keep the sender’s legitimate point intact and rewrite it as they might say it: calm, specific, and focused on the care of the person. Never invent facts. Never scold the sender.',
     'Reply with ONLY a JSON object and nothing else: {"allowed": true} when it is fine, or {"allowed": false, "reason": "one short, kind sentence naming what to change", "rewrite": "the revised message in the sender’s own voice"} when it needs work.',
   ].join('\n');

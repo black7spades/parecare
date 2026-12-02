@@ -11,6 +11,7 @@ record of updates stays traceable to source. Versions follow
 ### Fixed
 
 - **Questions on the Get ready page say why they did not save.** If the wording reads as sharp, the page shows the reason and a calmer rewrite to use with one click, in place of a wrong hint about the connection.
+- **The tone check no longer stops a record of how someone was treated.** Writing down that a receptionist was rude or a specialist was dismissive goes straight through, however blunt. The check still steps in when family members turn on each other.
 
 ## [0.61.0] - 2026-12-01
 
