@@ -266,7 +266,12 @@ export async function buildPrepPack(
     }
   }
 
-  const location = [appt['location'], appt['address_line1'], appt['address_suburb']].filter((x) => typeof x === 'string' && x.trim()).join(', ') || null;
+  // The one-line location is kept in step with the address parts, so it is
+  // used alone when there is one. Joining both said every address twice.
+  const text = (x: unknown) => (typeof x === 'string' && x.trim() ? x.trim() : null);
+  const location =
+    text(appt['location']) ??
+    ([appt['address_line1'], appt['address_suburb']].map(text).filter(Boolean).join(', ') || null);
 
   return {
     person: { id: profile.id, name: profile.preferred_name || profile.full_name },

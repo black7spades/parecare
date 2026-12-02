@@ -70,6 +70,7 @@ import { activityRouter } from './routes/activity';
 import { healthStatusesRouter } from './routes/healthStatuses';
 import { overviewSummariesRouter } from './routes/overviewSummaries';
 import { appointmentsRouter } from './routes/appointments';
+import { nextVisitRouter } from './routes/nextVisit';
 import { shiftRouter } from './routes/shift';
 import { medicineRoundRouter } from './routes/medicineRound';
 import { navPinsRouter } from './routes/navPins';
@@ -246,6 +247,8 @@ v1.use('/care-profiles/:id/activity', ...profileAccess, activityRouter);
 v1.use('/care-profiles/:id/health-statuses', ...profileAccess, healthStatusesRouter);
 v1.use('/care-profiles/:id/overview-summaries', ...profileAccess, overviewSummariesRouter);
 v1.use('/care-profiles/:id/appointments', ...profileAccess, appointmentsRouter);
+// The Next visit card's choices are the signed-in person's own, so viewers keep theirs too.
+v1.use('/care-profiles/:id/next-visit', requireAuth, requireCareProfileAccess, nextVisitRouter);
 // Life events: hospital stays, test results, funding plans, moves into
 // care, equipment and the yearly checks suggested as reminders.
 v1.use('/care-profiles/:id/hospital-stays', ...profileAccess, hospitalStaysRouter);

@@ -6,6 +6,23 @@ in the sidebar, which links on to the exact commit each build came from, so the
 record of updates stays traceable to source. Versions follow
 [semantic versioning](https://semver.org).
 
+## [0.62.0] - 2026-12-02
+
+### Added
+
+- **Next visit, on the overview.** A new card gets the next appointment ready right on the overview: when and where, the questions to ask with a box to add more, what to bring, what changed since the last visit, and the outcome of that visit. Three days before, it moves to the top and opens out. Until then it stays one line.
+- **It knows a new place from a regular one.** Directions show only for a place nobody has been to for this person, and the phone number, the expected cost and a first-visit checklist show only for someone not seen before. Already know the way somewhere? Tap I know the way and directions stay hidden for that place.
+- **Choose what the card shows.** In Edit view the card turns over. Pick how many days ahead it moves to the top, and for each part whether it shows always, only when the visit is new, or never. Each person in your care keeps their own choices, and Reset to the usual puts the card back.
+
+### Changed
+
+- **The Next appointment tile opens Get ready.** Tap it to go straight to getting ready for that visit.
+- **Coming up is just the list again.** Getting ready for the next visit now lives on the Next visit card.
+
+### Fixed
+
+- **Addresses on Get ready show once.** The place for a visit no longer repeats itself on the Get ready page and its printout.
+
 ## [0.61.1] - 2026-12-02
 
 ### Fixed
