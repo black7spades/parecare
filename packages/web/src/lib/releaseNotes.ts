@@ -20,6 +20,16 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.61.1',
+    date: '2026-12-02',
+    summary: 'Questions added on the Get ready page now say why when they do not save.',
+    groups: [
+      { heading: 'Fixed', items: [
+        'Questions on the Get ready page say why they did not save. If the wording reads as sharp, the page shows the reason and a calmer rewrite to use with one click, in place of a wrong hint about the connection.',
+      ] },
+    ],
+  },
+  {
     version: '0.61.0',
     date: '2026-12-01',
     summary: 'A What changed card on the home page sums up the week for everyone in your care, worry first.',

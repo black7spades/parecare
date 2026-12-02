@@ -7,6 +7,7 @@ import { Input } from '../../../components/ui/Input';
 import { SortableTh } from '../../../components/data/SortableTh';
 import { useDataView, type DataSort } from '../../../components/data/useDataView';
 import { CONTACT_LINK } from '../../../components/ContactStrip';
+import { ToneBlockNotice, extractToneBlock, type ToneBlock } from '../../../components/ToneBlockNotice';
 import { browserTimeZone, formatDateOnly } from '../../../lib/datetime';
 import { format } from '../../../lib/dateFormat';
 import { useProfile } from './ProfileLayout';
@@ -154,7 +155,7 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 export function AppointmentReadyPage() {
   const { appointmentId = '' } = useParams();
-  const { profile, canEdit } = useProfile();
+  const { profile, canEdit, careName } = useProfile();
   const queryClient = useQueryClient();
   const tz = browserTimeZone();
   const key = ['appointment-prep', profile.id, appointmentId];
@@ -163,8 +164,21 @@ export function AppointmentReadyPage() {
     queryFn: () => api.get<{ pack: PrepPack }>(`/care-profiles/${profile.id}/appointments/${appointmentId}/prep${tz ? `?tz=${encodeURIComponent(tz)}` : ''}`),
   });
   const [question, setQuestion] = useState('');
+  // A failed save always says why: the tone check's reason and rewrite, or
+  // the server's own sentence, never a guess about the connection.
+  const [toneBlock, setToneBlock] = useState<ToneBlock | null>(null);
+  const [saveError, setSaveError] = useState('');
   const addQuestion = useMutation({
     mutationFn: () => api.post(`/care-profiles/${profile.id}/questions`, { title: question.trim(), appointment_id: appointmentId, no_infer: true }),
+    onMutate: () => {
+      setToneBlock(null);
+      setSaveError('');
+    },
+    onError: (err) => {
+      const block = extractToneBlock(err);
+      if (block) setToneBlock(block);
+      else setSaveError(err instanceof Error && err.message ? err.message : 'The question was not saved. Add it again in a moment.');
+    },
     onSuccess: () => {
       setQuestion('');
       void queryClient.invalidateQueries({ queryKey: key });
@@ -239,12 +253,22 @@ export function AppointmentReadyPage() {
               }}
             >
               <div className="flex-1 min-w-[12rem]">
-                <Input label="Add a question for this visit" value={question} onChange={(e) => setQuestion(e.target.value)} maxLength={255} />
+                <Input label="Add a question for this visit" value={question} onChange={(e) => { setQuestion(e.target.value); if (toneBlock) setToneBlock(null); if (saveError) setSaveError(''); }} maxLength={255} />
               </div>
               <Button type="submit" variant="secondary" size="sm" disabled={!question.trim() || addQuestion.isPending}>Add question</Button>
             </form>
           ) : null}
-          {addQuestion.isError ? <p className="text-xs text-red-700 dark:text-red-300">The question was not saved. Check the connection and add it again.</p> : null}
+          {toneBlock ? (
+            <div className="print:hidden">
+              <ToneBlockNotice
+                careName={careName}
+                block={toneBlock}
+                onUseRewrite={(rewrite) => { setQuestion(rewrite.slice(0, 255)); setToneBlock(null); }}
+                onDismiss={() => setToneBlock(null)}
+              />
+            </div>
+          ) : null}
+          {saveError ? <p className="text-xs text-red-700 dark:text-red-300 print:hidden" role="alert">{saveError}</p> : null}
         </Section>
 
         {a.preparation || a.bring.length || a.interpreter_language ? (

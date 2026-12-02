@@ -6,6 +6,12 @@ in the sidebar, which links on to the exact commit each build came from, so the
 record of updates stays traceable to source. Versions follow
 [semantic versioning](https://semver.org).
 
+## [0.61.1] - 2026-12-02
+
+### Fixed
+
+- **Questions on the Get ready page say why they did not save.** If the wording reads as sharp, the page shows the reason and a calmer rewrite to use with one click, in place of a wrong hint about the connection.
+
 ## [0.61.0] - 2026-12-01
 
 ### Added
