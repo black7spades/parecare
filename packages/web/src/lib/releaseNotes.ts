@@ -20,6 +20,17 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.62.1',
+    date: '2026-12-02',
+    summary: 'The care log reads cleanly on a phone, and the tone is set from the opened entry.',
+    groups: [
+      { heading: 'Changed', items: [
+        'The care log reads cleanly on a phone. Each entry is now three tidy lines: what kind, when, and what happened. The date is short, your own name no longer repeats on every entry, and the empty tone box is gone. On the overview, the card no longer repeats its own heading in a second box, the add boxes stack on a phone, and entries run the full width of the card.',
+        'Set the tone from the entry itself. Tap an entry to open it, then tap a face to set its tone. Tap the same face again to clear it. Edit and Delete live there too, so each entry in the list stays uncluttered.',
+      ] },
+    ],
+  },
+  {
     version: '0.62.0',
     date: '2026-12-02',
     summary: 'A Next visit card on the overview gets the next appointment ready, and shows only what that visit needs.',
