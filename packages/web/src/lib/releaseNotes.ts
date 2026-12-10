@@ -20,6 +20,22 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.63.0',
+    date: '2026-12-10',
+    summary: 'Uploading a document works everywhere it is offered, and two more places offer it.',
+    groups: [
+      { heading: 'Added', items: [
+        "Upload from a condition. Each condition's tracking now has its own Upload a document button. The document is filed under that condition straight away, with no trip to Documents and no need to pick the condition again.",
+        'Upload the letter while changing a medicine. When a dose changes because of a letter, upload the letter right there. It is picked for you the moment it is filed.',
+      ] },
+      { heading: 'Fixed', items: [
+        'Uploading inside a task or an appointment works. Pressing Upload under Documents in a task or an appointment used to reload the page, so the file never arrived and anything typed was lost. The document now files, joins the list, and the task or appointment stays open for you to finish.',
+        'The advance care directive shows on Care needs once uploaded. Uploading it from Care needs used to file it under a new, oddly named category, so the page still said nothing was on file. It now lands in Advance care directive. Directives and diagnosis reports already filed the wrong way move to the right category by themselves.',
+        'A file that is too big says so. Instead of a vague failure, the message names the size limit and what to try instead. A dropped connection during an upload also says plainly that nothing was saved.',
+      ] },
+    ],
+  },
+  {
     version: '0.62.1',
     date: '2026-12-02',
     summary: 'The care log reads cleanly on a phone, and the tone is set from the opened entry.',

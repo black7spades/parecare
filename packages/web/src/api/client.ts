@@ -115,11 +115,23 @@ async function request<T>(path: string, options: RequestInit = {}, reqOpts: Requ
 
 async function uploadRequest<T>(path: string, formData: FormData): Promise<T> {
   const token = useAuthStore.getState().token;
-  const res = await fetch(`${BASE}${path}`, {
-    method: 'POST',
-    headers: token ? { Authorization: `Bearer ${token}` } : {},
-    body: formData,
-  });
+  let res: Response;
+  try {
+    res = await fetch(`${BASE}${path}`, {
+      method: 'POST',
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      body: formData,
+    });
+  } catch {
+    throw new ApiError(0, 'NETWORK', 'The file did not upload. Check your connection and try again. Nothing was saved.');
+  }
+  // Turned away before the server saw it: the file is over the limit.
+  if (res.status === 413) {
+    const body = await res.text().catch(() => '');
+    let said: string | undefined;
+    try { said = (JSON.parse(body) as ApiBody).error; } catch { /* the web server's own page */ }
+    throw new ApiError(413, 'FILE_TOO_LARGE', said ?? 'That file is too big. Files up to 50 MB can be uploaded. Try a smaller copy, such as a photo of each page.');
+  }
   const data = await readJson(res, path);
   if (!res.ok) {
     if (res.status === 401) useAuthStore.getState().clearAuth();

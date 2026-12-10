@@ -239,7 +239,7 @@ function DirectiveUpload({ profileId }: { profileId: string }) {
       const form = new FormData();
       form.append('file', file!);
       form.append('category', 'advance_care_directive');
-      form.append('label', file!.name);
+      form.append('label', file!.name.replace(/\.[^.]+$/, '') || file!.name);
       return api.upload(`/care-profiles/${profileId}/documents`, form);
     },
     onSuccess: () => {

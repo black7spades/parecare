@@ -14,6 +14,7 @@ import type { CareDocument, MedicationRecord, Supplier } from '../../../../lib/c
 import type { Appointment } from '../AppointmentsPage';
 import { ContactPicker, contactProblem, changedContactFieldsAs, contactFieldsAs, emptyContact, pickedFrom, type PickedContact } from '../../../../components/ContactPicker';
 import { format } from '../../../../lib/dateFormat';
+import { UploadDocumentModal } from '../DocumentsPage';
 
 /**
  * The medication editor, laid out as three plain-language sentences:
@@ -115,6 +116,8 @@ export function MedicationForm({
     enabled: !!med,
   });
   const letters = docData?.documents ?? [];
+  // The letter that changed the dose, uploaded without leaving the medicine.
+  const [uploadingLetter, setUploadingLetter] = useState(false);
 
   // The dose or times moved from what is on file: ask why, and where from.
   const sameTimes = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
@@ -490,7 +493,25 @@ export function MedicationForm({
                   <option value="">Choose a document</option>
                   {letters.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
                 </select>
-                {letters.length === 0 ? <p className="mt-1 text-xs text-muted">No documents on file yet. Upload the letter in Documents, then pick it here.</p> : null}
+                {letters.length === 0 ? <p className="mt-1 text-xs text-muted">No documents on file yet.</p> : null}
+                <Button type="button" size="xs" variant="secondary" className="mt-2" onClick={() => setUploadingLetter(true)}>Upload the letter</Button>
+                {uploadingLetter ? (
+                  <UploadDocumentModal
+                    profileId={profileId}
+                    initialFile={null}
+                    initialCategoryKey="letter"
+                    onClose={() => setUploadingLetter(false)}
+                    onUploaded={(doc) => {
+                      setUploadingLetter(false);
+                      // Ready to pick the moment it is filed.
+                      formQueryClient.setQueryData<{ documents: CareDocument[] }>(['documents', profileId], (old) =>
+                        old && !old.documents.some((d) => d.id === doc.id) ? { ...old, documents: [doc, ...old.documents] } : old
+                      );
+                      void formQueryClient.invalidateQueries({ queryKey: ['documents', profileId] });
+                      setChangeDocId(doc.id);
+                    }}
+                  />
+                ) : null}
               </div>
             ) : null}
           </section>
