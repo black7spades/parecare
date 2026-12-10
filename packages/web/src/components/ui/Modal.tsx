@@ -1,4 +1,5 @@
 import React, { useEffect, useId, useRef } from 'react';
+import { createPortal } from 'react-dom';
 
 interface ModalProps {
   open: boolean;
@@ -39,7 +40,11 @@ export function Modal({ open, onClose, title, wide, children }: ModalProps) {
 
   if (!open) return null;
 
-  return (
+  // Drawn at the top of the page, never inside whatever opened it. A dialog
+  // opened from inside a form (Upload a new one, in a task or an appointment)
+  // would otherwise put one form inside another, and pressing Upload made the
+  // browser reload the page and lose everything typed.
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/40" onClick={onClose} aria-hidden="true" />
       <div
@@ -48,13 +53,17 @@ export function Modal({ open, onClose, title, wide, children }: ModalProps) {
         aria-modal="true"
         aria-labelledby={title ? titleId : undefined}
         aria-label={title ? undefined : 'Dialog'}
+        // Its own Save stays its own: React still passes events up to the form
+        // that opened it, which would save and close that form as well.
+        onSubmit={(e) => e.stopPropagation()}
       >
         {title ? (
           <h2 id={titleId} className="text-lg font-semibold mb-4">{title}</h2>
         ) : null}
         {children}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 

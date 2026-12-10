@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useMutation } from '@tanstack/react-query';
+import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { format } from '../../../lib/dateFormat';
 import { api } from '../../../api/client';
 import { Button } from '../../../components/ui/Button';
 import { Input } from '../../../components/ui/Input';
 import { PencilIcon, TrashIcon } from '../../../components/ui/icons';
 import { CONTACT_LINK } from '../../../components/ContactStrip';
+import { UploadDocumentModal } from './DocumentsPage';
 import {
   CONDITION_LOG_TYPES,
   conditionLogTypeLabel,
@@ -192,6 +193,9 @@ export function ConditionTracking({
   const appointments = condition.appointments ?? [];
   const treatments = condition.treatments ?? [];
   const documents = condition.documents ?? [];
+  const queryClient = useQueryClient();
+  // Upload right here, already filed under this condition.
+  const [uploading, setUploading] = useState(false);
 
   return (
     <>
@@ -279,11 +283,7 @@ export function ConditionTracking({
           </span>
         </h4>
         {documents.length === 0 ? (
-          <p className="text-xs text-muted">
-            None filed for this yet.{' '}
-            <Link to="../documents" className={`${CONTACT_LINK}`}>Upload a document</Link>{' '}
-            and choose this condition to file it here.
-          </p>
+          <p className="text-xs text-muted">None filed for this yet.</p>
         ) : (
           <ul className="space-y-1">
             {documents.map((d) => (
@@ -294,6 +294,22 @@ export function ConditionTracking({
             ))}
           </ul>
         )}
+        {canEdit ? (
+          <Button size="xs" variant="ghost" className="mt-2" onClick={() => setUploading(true)}>Upload a document</Button>
+        ) : null}
+        {uploading ? (
+          <UploadDocumentModal
+            profileId={profileId}
+            initialFile={null}
+            initialConditionId={condition.id}
+            onClose={() => setUploading(false)}
+            onUploaded={() => {
+              setUploading(false);
+              void queryClient.invalidateQueries({ queryKey: ['documents', profileId] });
+              onChanged();
+            }}
+          />
+        ) : null}
       </div>
 
       <div className="border-t border-border pt-3">

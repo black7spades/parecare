@@ -117,6 +117,10 @@ export async function findCategoryByName(accountId: string, name: string, conn: 
 export async function resolveCategoryByName(accountId: string, name: string, conn: Conn = db): Promise<string> {
   const clean = name.trim().replace(/\s+/g, ' ').slice(0, 100);
   if (!clean) return categoryIdByKey(accountId, 'other', conn);
+  // A built-in asked for by its key, as the Care needs page and Pare do,
+  // lands in that category whatever it is called now, never in a new one
+  // named "advance_care_directive".
+  if (BUILT_IN_CATEGORIES.some((c) => c.key === clean)) return categoryIdByKey(accountId, clean, conn);
   await ensureCategories(accountId, conn);
   const existing = await findCategoryByName(accountId, clean, conn);
   if (existing) return existing.id;
