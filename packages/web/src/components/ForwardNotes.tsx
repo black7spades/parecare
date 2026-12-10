@@ -9,6 +9,7 @@ import { Button } from './ui/Button';
 import { Textarea } from './ui/Input';
 import { Modal } from './ui/Modal';
 import { CONTACT_LINK } from './ContactStrip';
+import { appointmentLabel as titleWithProvider } from '../lib/appointmentLabel';
 
 /**
  * Forwarding what was noted at one appointment to another. A forwarded piece
@@ -265,7 +266,7 @@ export function ForwardedText({
 
 const stepLabel = (s: NextStep) => (s.title === s.type_name ? s.type_name : `${s.type_name}: ${s.title}`);
 const appointmentLabel = (a: ForwardSource) =>
-  `${a.provider_name ? `${a.title} with ${a.provider_name}` : a.title}, ${a.starts_at ? format(new Date(a.starts_at), 'd MMM yyyy') : 'not booked yet'}`;
+  `${titleWithProvider(a.title, a.provider_name)}, ${a.starts_at ? format(new Date(a.starts_at), 'd MMM yyyy') : 'not booked yet'}`;
 
 /**
  * Forward all or some of an appointment's notes: to an appointment already
