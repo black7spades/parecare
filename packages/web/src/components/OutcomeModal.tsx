@@ -18,6 +18,7 @@ import { JoinedNotice, type JoinedInfo } from '../pages/app/profile/TaskEditor';
 import { addressFrom } from './AddressFields';
 import { Link } from 'react-router-dom';
 import { noticeFiled, refreshContacts } from '../stores/notice';
+import { appointmentLabel } from '../lib/appointmentLabel';
 import {
   AppointmentFields,
   appointmentBody,
@@ -297,7 +298,7 @@ export function OutcomeModal({
     onError: (err) => setError(err instanceof Error ? err.message : 'Could not mark it done.'),
   });
 
-  const heading = appointment.provider_name ? `${appointment.title} with ${appointment.provider_name}` : appointment.title;
+  const heading = appointmentLabel(appointment.title, appointment.provider_name);
 
   return (
     <Modal open onClose={onClose} title="How did it go?" wide>

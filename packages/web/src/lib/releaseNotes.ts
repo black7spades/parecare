@@ -20,6 +20,16 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.63.1',
+    date: '2026-12-11',
+    summary: "A doctor's name shows once on an appointment.",
+    groups: [
+      { heading: 'Fixed', items: [
+        "A doctor's name shows once. A doctor's name no longer shows twice on an appointment in the daily email, How did it go and when forwarding notes. \"See Dr. Hamed Kordi\" now reads as just that, not \"See Dr. Hamed Kordi with Dr. Hamed Kordi\".",
+      ] },
+    ],
+  },
+  {
     version: '0.63.0',
     date: '2026-12-10',
     summary: 'Uploading a document works everywhere it is offered, and two more places offer it.',

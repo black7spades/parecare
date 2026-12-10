@@ -7,6 +7,7 @@ import { coveredTimes, doseAnchor } from '../lib/doseSlots';
 import { DOSE_AUDIT_ENTITY, NOT_IN_STOCK, doseOutcomeWord, isGivenStatus } from '../lib/doseOutcome';
 import type { Account } from '../types';
 import { profilesInHospital } from './hospitalStays';
+import { appointmentLabel } from '../lib/appointmentLabel';
 
 /**
  * The notification feed: everything new across every care profile an
@@ -361,7 +362,7 @@ export async function gatherNotifications(
       actor_name: null,
       action: null,
       entity_type: 'appointments',
-      summary: ap.provider_name ? `${ap.title} with ${ap.provider_name}` : ap.title,
+      summary: appointmentLabel(ap.title, ap.provider_name),
       medication_name: null,
       missed_count: null,
       urgent: false,
@@ -383,7 +384,7 @@ export async function gatherNotifications(
       actor_name: null,
       action: null,
       entity_type: 'appointments',
-      summary: ap.provider_name ? `${ap.title} with ${ap.provider_name}` : ap.title,
+      summary: appointmentLabel(ap.title, ap.provider_name),
       medication_name: null,
       missed_count: null,
       urgent: false,

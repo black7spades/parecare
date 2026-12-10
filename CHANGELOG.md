@@ -6,6 +6,12 @@ in the sidebar, which links on to the exact commit each build came from, so the
 record of updates stays traceable to source. Versions follow
 [semantic versioning](https://semver.org).
 
+## [0.63.1] - 2026-12-11
+
+### Fixed
+
+- **A doctor's name shows once.** A doctor's name no longer shows twice on an appointment in the daily email, How did it go and when forwarding notes. "See Dr. Hamed Kordi" now reads as just that, not "See Dr. Hamed Kordi with Dr. Hamed Kordi".
+
 ## [0.63.0] - 2026-12-10
 
 ### Added
