@@ -740,27 +740,27 @@ export function TasksPage() {
             : []),
           // Equipment to get: file it once it is here, and the step is done.
           ...(!t.completed && t.kind?.system_key === 'equipment'
-            ? [{ label: 'Add to equipment', onRun: () => navigate(`/app/${profile.id}/equipment?${new URLSearchParams({ new: '1', name: equipmentName(t), from_task: t.id }).toString()}`) }]
+            ? [{ label: 'Add equipment', onRun: () => navigate(`/app/${profile.id}/equipment?${new URLSearchParams({ new: '1', name: equipmentName(t), from_task: t.id }).toString()}`) }]
             : []),
           // A task asking to look again at something parked.
           ...(!t.completed && lookAgain
             ? [
-                { label: 'Start it again', onRun: () => decide.mutate({ id: lookAgain.id, how: 'start' }), pending: decide.isPending && decide.variables?.how === 'start' },
-                { label: 'Keep it parked', onRun: () => setKeeping(lookAgain) },
-                { label: 'Stop it', onRun: () => decide.mutate({ id: lookAgain.id, how: 'stop' }), pending: decide.isPending && decide.variables?.how === 'stop' },
+                { label: 'Start again', onRun: () => decide.mutate({ id: lookAgain.id, how: 'start' }), pending: decide.isPending && decide.variables?.how === 'start' },
+                { label: 'Keep parked', onRun: () => setKeeping(lookAgain) },
+                { label: 'Stop', onRun: () => decide.mutate({ id: lookAgain.id, how: 'stop' }), pending: decide.isPending && decide.variables?.how === 'stop' },
               ]
             : []),
           // A parked task: a new day, or stop it for good.
           ...(aside?.decision === 'park'
             ? [
-                { label: 'Change the day', onRun: () => setKeeping(aside) },
+                { label: 'Change date', onRun: () => setKeeping(aside) },
                 { label: 'Stop', onRun: () => decide.mutate({ id: aside.id, how: 'stop' }), pending: decide.isPending && decide.variables?.how === 'stop' },
               ]
             : []),
           // An open task can be put aside for now, or for good.
           ...(!t.completed && !lookAgain
             ? [
-                { label: 'Park for now', onRun: () => setDeciding({ mode: 'park', task: t }) },
+                { label: 'Park', onRun: () => setDeciding({ mode: 'park', task: t }) },
                 { label: 'Stop', onRun: () => setDeciding({ mode: 'stop', task: t }) },
               ]
             : []),
@@ -830,7 +830,7 @@ export function TasksPage() {
               {
                 label: 'Waiting on',
                 value: t.park_stop?.this_is === 'look_again'
-                  ? `${t.park_stop.title}, parked${t.park_stop.look_again_on ? ` until ${lookAgainWords(t.park_stop.look_again_on)}` : ''}. Start it again, keep it parked or stop it.`
+                  ? `${t.park_stop.title}, parked${t.park_stop.look_again_on ? ` until ${lookAgainWords(t.park_stop.look_again_on)}` : ''}. Choose Start again, Keep parked or Stop.`
                   : null,
               },
               { label: asideWord(t) ? `${asideWord(t)} on` : 'Done on', value: t.completed && t.completed_at ? format(new Date(t.completed_at), 'd MMM yyyy, HH:mm') : null },

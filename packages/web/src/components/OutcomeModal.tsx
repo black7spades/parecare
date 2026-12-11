@@ -404,22 +404,17 @@ export function OutcomeModal({
                       </Link>
                     ) : null}
                   </div>
-                  {s.led_to && !s.led_to.starts_at && s.led_to.status !== 'cancelled' && canEdit && !s.completed ? (
-                    <Button size="xs" variant="ghost" className="whitespace-nowrap" onClick={() => onAddDate(s.led_to!.id)}>
-                      Not booked yet, book it
-                    </Button>
-                  ) : null}
                   <span className="text-xs text-muted whitespace-nowrap">
-                    {s.led_to
-                      ? s.led_to.starts_at
-                        ? `Booked for ${format(new Date(s.led_to.starts_at), 'd MMM')}`
-                        : s.led_to.status === 'cancelled'
-                          ? 'Cancelled'
-                          : null
-                      : s.completed && s.completion_reason === 'parked'
-                        ? 'Parked'
-                        : s.completed && s.completion_reason === 'stopped'
-                          ? 'Stopped'
+                    {s.completed && s.completion_reason === 'parked'
+                      ? 'Parked'
+                      : s.completed && s.completion_reason === 'stopped'
+                        ? 'Stopped'
+                        : s.led_to
+                          ? s.led_to.starts_at
+                            ? `Booked for ${format(new Date(s.led_to.starts_at), 'd MMM')}`
+                            : s.led_to.status === 'cancelled'
+                              ? 'Cancelled'
+                              : 'Not booked yet'
                           : s.completed
                             ? `Done${s.completed_at ? ` ${format(new Date(s.completed_at), 'd MMM')}` : ''}`
                             : `Due ${format(new Date(s.next_due_at), 'd MMM')}`}
@@ -436,13 +431,13 @@ export function OutcomeModal({
                         <Button size="xs" variant="secondary" onClick={() => onBook(s)}>Book it</Button>
                       ) : null}
                       {s.type_key === 'prescription' ? (
-                        <Button size="xs" variant="secondary" onClick={() => onAddMedication(s)}>Add to medications</Button>
+                        <Button size="xs" variant="secondary" onClick={() => onAddMedication(s)}>Add medication</Button>
                       ) : null}
                       {s.type_key === 'document' || s.type_key === 'certificate' || s.type_key === 'form' ? (
                         <Button size="xs" variant="secondary" onClick={() => onUpload(s)}>Upload</Button>
                       ) : null}
                       {s.type_key === 'equipment' && onAddEquipment ? (
-                        <Button size="xs" variant="secondary" onClick={() => onAddEquipment(s)}>Add to equipment</Button>
+                        <Button size="xs" variant="secondary" onClick={() => onAddEquipment(s)}>Add equipment</Button>
                       ) : null}
                       {/* Weakest first: put aside, then done. */}
                       {!s.led_to?.starts_at ? (
@@ -470,7 +465,7 @@ export function OutcomeModal({
             <div className="flex items-center gap-2">
               <p className="text-sm font-medium text-ink">{existing.length > 0 ? 'Add more next steps' : 'What came out of it'}</p>
               {isOwner ? (
-                <Button size="xs" variant="ghost" className="ml-auto" onClick={() => setEditingList(true)}>Edit the list</Button>
+                <Button size="xs" variant="ghost" className="ml-auto" onClick={() => setEditingList(true)}>Edit list</Button>
               ) : null}
             </div>
             <NextStepChips profileId={profileId} types={types} onPick={addDraft} />
@@ -489,7 +484,7 @@ export function OutcomeModal({
             {!parkOpen || !stopOpen ? (
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs text-muted">Or something put aside:</span>
-                {!parkOpen ? <Button size="xs" variant="secondary" onClick={() => setParkOpen(true)}>+ Park something for now</Button> : null}
+                {!parkOpen ? <Button size="xs" variant="secondary" onClick={() => setParkOpen(true)}>+ Park something</Button> : null}
                 {!stopOpen ? <Button size="xs" variant="secondary" onClick={() => setStopOpen(true)}>+ Stop something</Button> : null}
               </div>
             ) : null}
@@ -558,7 +553,7 @@ export function OutcomeModal({
                           </div>
                         ) : (
                           <div className="flex flex-wrap items-center gap-2">
-                            <Button size="xs" variant="secondary" onClick={() => startBooking(d)}>Add the booking</Button>
+                            <Button size="xs" variant="secondary" onClick={() => startBooking(d)}>Add booking</Button>
                             <span className="text-xs text-muted">Booked already, or booking now? Add the date and time. Not booked yet? Leave it: it stays on your to-do list until it is booked.</span>
                           </div>
                         )}

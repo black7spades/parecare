@@ -48,7 +48,7 @@ export function LookAgainPicker({ value, onChange, idPrefix }: { value: string |
           </button>
         ))}
         <button type="button" className={pill(ownDay)} aria-pressed={ownDay} onClick={() => { setOwnDay(true); if (!value) onChange(monthsAhead(3)); }}>
-          On a day
+          Pick date
         </button>
         <button type="button" className={pill(!ownDay && !value)} aria-pressed={!ownDay && !value} onClick={() => { setOwnDay(false); onChange(null); }}>
           No date
@@ -270,7 +270,7 @@ export function ParkStopModal({ profileId, target, onClose, onDone }: { profileI
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
           <Button loading={go.isPending} onClick={() => { setError(''); go.mutate(); }}>
-            {target.kind === 'keep' ? 'Keep it parked' : parking ? 'Park it' : 'Stop it'}
+            {target.kind === 'keep' ? 'Keep parked' : parking ? 'Park' : 'Stop'}
           </Button>
         </div>
       </div>
@@ -318,7 +318,7 @@ export function VisitDecisions({ profileId, appointmentId, canEdit }: { profileI
               {canEdit ? (
                 <span className="flex gap-1">
                   {d.decision === 'park' ? (
-                    <Button size="xs" variant="ghost" onClick={() => setKeeping({ id: d.id, title: d.title, look_again_on: d.look_again_on })}>Change the day</Button>
+                    <Button size="xs" variant="ghost" onClick={() => setKeeping({ id: d.id, title: d.title, look_again_on: d.look_again_on })}>Change date</Button>
                   ) : null}
                   {d.decision === 'park' ? (
                     <Button size="xs" variant="ghost" loading={act.isPending && act.variables?.id === d.id && act.variables.how === 'stop'} onClick={() => act.mutate({ id: d.id, how: 'stop' })}>Stop</Button>

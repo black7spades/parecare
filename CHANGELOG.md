@@ -6,11 +6,17 @@ in the sidebar, which links on to the exact commit each build came from, so the
 record of updates stays traceable to source. Versions follow
 [semantic versioning](https://semver.org).
 
+## [0.65.1] - 2026-12-11
+
+### Changed
+
+- **Shorter buttons.** Every button on How did it go and on parked tasks now says what it does in two words or fewer: Park something, Keep parked, Change date, Add medication, Add equipment, Edit list and Book it among them.
+
 ## [0.65.0] - 2026-12-11
 
 ### Added
 
-- **Park something for now.** When a visit ends with "leave it for now", such as an ankle scan nobody needs while the ankle feels fine, choose Park something for now on How did it go. Tick the next steps, appointments or treatments it covers and pick when to look again: in a month, three months, six months, a day of your own, or no date. Parked things leave the to-do list and the calendar. On the day, one task asks whether to start it again, keep it parked or stop it.
+- **Park something for now.** When a visit ends with "leave it for now", such as an ankle scan nobody needs while the ankle feels fine, choose Park something on How did it go. Tick the next steps, appointments or treatments it covers and pick when to look again: in a month, three months, six months, a day of your own, or no date. Parked things leave the to-do list and the calendar. On the day, one task offers Start again, Keep parked or Stop.
 - **Stop something for good.** When a plan ends, such as chemotherapy that is not going ahead, choose Stop something on How did it go and tick every step, appointment, run of repeating appointments, treatment and medicine it covers, all in one save. Add why if it helps whoever looks later.
 - **Start again any time.** Everything parked or stopped at a visit is listed on How did it go with Start again, which puts it back just as it was. An appointment whose day has passed comes back as one to book.
 - **Park or stop a single step.** Each next step on How did it go has Park and Stop beside Done, and so does every open task when it is opened.

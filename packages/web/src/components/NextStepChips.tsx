@@ -65,7 +65,7 @@ export function NextStepChips({ profileId, types, onPick }: { profileId: string;
       <div className="flex flex-wrap items-center gap-2">
         {starred.length > 0 && rest.length > 0 ? (
           <Button size="xs" variant="ghost" aria-expanded={open} onClick={() => setShowAll((v) => !v)}>
-            {open ? 'Show starred only' : `Show all ${types.length} kinds`}
+            {open ? 'Starred only' : 'Show all'}
           </Button>
         ) : null}
         {unstarred && types.some((t) => t.id === unstarred.id && !t.starred) ? (
