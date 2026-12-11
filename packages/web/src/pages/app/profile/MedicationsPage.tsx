@@ -4,6 +4,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../../api/client';
 import { PagePurpose } from '../../../components/PagePurpose';
 import { Button } from '../../../components/ui/Button';
+import { StatusPill } from '../../../components/ui/StatusPill';
+import { medicationStatus } from '../../../lib/status';
 import { EditableSubheader } from '../../../components/ui/EditableSubheader';
 import { Modal } from '../../../components/ui/Modal';
 import { CartIcon, CheckIcon, PackageIcon, PencilIcon, PillIcon, TrashIcon } from '../../../components/ui/icons';
@@ -313,7 +315,7 @@ export function MedicationsPage() {
           </td>
         ) : null}
         <td className="px-4 py-3">
-          <div data-testid="med-name" className="font-medium text-ink">{m.name}{m.active ? '' : ' (stopped)'}</div>
+          <div data-testid="med-name" className="font-medium text-ink">{m.name}{m.active ? null : <StatusPill tone="stopped" className="ml-2">Stopped</StatusPill>}</div>
           {m.condition_name ? <div className="text-xs text-muted">For {m.condition_name}</div> : null}
           {courseFinished(m) ? (
             <div className="mt-1 text-xs text-amber-800 dark:text-amber-200">
@@ -670,6 +672,7 @@ export function MedicationsPage() {
             kindLabel="Medication"
             title={m.name}
             subtitle={regimenLine(m) || undefined}
+            status={medicationStatus(m.active)}
             kind="medications"
             recordId={m.id}
             profileId={profile.id}
@@ -700,7 +703,7 @@ export function MedicationsPage() {
               { label: 'Repeats left on the script', value: m.repeats_left != null ? String(m.repeats_left) : null },
               { label: 'Last day of the course', value: m.course_ends_on ? formatDateOnly(m.course_ends_on, 'd MMM yyyy') : null },
               { label: 'Dangerous to miss', value: m.critical ? 'Yes' : null },
-              { label: 'Status', value: m.active ? 'Active' : 'Stopped' },
+              { label: 'Status', value: <StatusPill tone={medicationStatus(m.active).tone}>{medicationStatus(m.active).label}</StatusPill> },
               { label: 'Last day taken', value: !m.active && m.stopped_on ? formatDateOnly(m.stopped_on, 'd MMM yyyy') : null },
               { label: 'Why it stopped', value: !m.active ? stopReasonLabel(m.stop_reason) : null },
               { label: 'In their words', value: !m.active ? m.stop_notes : null },

@@ -21,6 +21,7 @@ import { Link } from 'react-router-dom';
 import { noticeFiled, refreshContacts } from '../stores/notice';
 import { appointmentLabel } from '../lib/appointmentLabel';
 import { ParkStopModal, ParkStopPicker, VisitDecisions } from './ParkStop';
+import { StatusPill } from './ui/StatusPill';
 import { candidateKey, monthsAhead, todayText, useParkStopRefresh, type ParkOrStop, type ParkStopCandidate, type ParkStopItem } from '../lib/parkStop';
 import {
   AppointmentFields,
@@ -406,23 +407,27 @@ export function OutcomeModal({
                   </div>
                   <span className="text-xs text-muted whitespace-nowrap">
                     {s.completed && s.completion_reason === 'parked'
-                      ? 'Parked'
+                      ? <StatusPill tone="parked">Parked</StatusPill>
                       : s.completed && s.completion_reason === 'stopped'
-                        ? 'Stopped'
+                        ? <StatusPill tone="stopped">Stopped</StatusPill>
                         : s.led_to
                           ? s.led_to.starts_at
                             ? `Booked for ${format(new Date(s.led_to.starts_at), 'd MMM')}`
                             : s.led_to.status === 'cancelled'
-                              ? 'Cancelled'
-                              : 'Not booked yet'
+                              ? <StatusPill tone="stopped">Cancelled</StatusPill>
+                              : <StatusPill tone="open">Not booked yet</StatusPill>
                           : s.completed
-                            ? `Done${s.completed_at ? ` ${format(new Date(s.completed_at), 'd MMM')}` : ''}`
-                            : `Due ${format(new Date(s.next_due_at), 'd MMM')}`}
+                            ? <><StatusPill tone="done">Done</StatusPill>{s.completed_at ? ` ${format(new Date(s.completed_at), 'd MMM')}` : ''}</>
+                            : s.in_progress
+                              ? <><StatusPill tone="progress">In progress</StatusPill> {`due ${format(new Date(s.next_due_at), 'd MMM')}`}</>
+                              : new Date(s.next_due_at) < new Date()
+                                ? <><StatusPill tone="overdue">Overdue</StatusPill> {`due ${format(new Date(s.next_due_at), 'd MMM')}`}</>
+                                : `Due ${format(new Date(s.next_due_at), 'd MMM')}`}
                   </span>
                   {canEdit && !s.completed && s.led_to && !s.led_to.starts_at && s.led_to.status !== 'cancelled' ? (
                     <span className="flex gap-1">
-                      <Button size="xs" variant="ghost" onClick={() => setDeciding({ mode: 'park', step: s })}>Park</Button>
-                      <Button size="xs" variant="ghost" onClick={() => setDeciding({ mode: 'stop', step: s })}>Stop</Button>
+                      <Button size="xs" tone="parked" onClick={() => setDeciding({ mode: 'park', step: s })}>Park</Button>
+                      <Button size="xs" tone="stopped" onClick={() => setDeciding({ mode: 'stop', step: s })}>Stop</Button>
                       <Button size="xs" variant="secondary" onClick={() => onAddDate(s.led_to!.id)}>Book it</Button>
                     </span>
                   ) : canEdit && !s.completed ? (
@@ -442,11 +447,11 @@ export function OutcomeModal({
                       {/* Weakest first: put aside, then done. */}
                       {!s.led_to?.starts_at ? (
                         <>
-                          <Button size="xs" variant="ghost" onClick={() => setDeciding({ mode: 'park', step: s })}>Park</Button>
-                          <Button size="xs" variant="ghost" onClick={() => setDeciding({ mode: 'stop', step: s })}>Stop</Button>
+                          <Button size="xs" tone="parked" onClick={() => setDeciding({ mode: 'park', step: s })}>Park</Button>
+                          <Button size="xs" tone="stopped" onClick={() => setDeciding({ mode: 'stop', step: s })}>Stop</Button>
                         </>
                       ) : null}
-                      <Button size="xs" variant="ghost" loading={markDone.isPending && markDone.variables?.id === s.id} onClick={() => markDone.mutate(s)}>
+                      <Button size="xs" tone="done" loading={markDone.isPending && markDone.variables?.id === s.id} onClick={() => markDone.mutate(s)}>
                         Done
                       </Button>
                     </span>
@@ -484,8 +489,8 @@ export function OutcomeModal({
             {!parkOpen || !stopOpen ? (
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs text-muted">Or something put aside:</span>
-                {!parkOpen ? <Button size="xs" variant="secondary" onClick={() => setParkOpen(true)}>+ Park something</Button> : null}
-                {!stopOpen ? <Button size="xs" variant="secondary" onClick={() => setStopOpen(true)}>+ Stop something</Button> : null}
+                {!parkOpen ? <Button size="xs" tone="parked" onClick={() => setParkOpen(true)}>+ Park something</Button> : null}
+                {!stopOpen ? <Button size="xs" tone="stopped" onClick={() => setStopOpen(true)}>+ Stop something</Button> : null}
               </div>
             ) : null}
 

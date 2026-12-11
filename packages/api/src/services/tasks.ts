@@ -604,6 +604,7 @@ export async function markTaskDone(
       completed_at: conn.fn.now(),
       completed_by_account_id: opts.actorId,
       stopped_by_death_at: null,
+      in_progress: false,
       ...(opts.sentiment !== undefined ? { sentiment: opts.sentiment } : {}),
       ...(opts.completion_reason !== undefined ? { completion_reason: opts.completion_reason } : {}),
       ...(opts.completion_note !== undefined ? { completion_note: opts.completion_note } : {}),
@@ -640,7 +641,8 @@ export async function markTaskDone(
       last_notified_at: t.last_notified_at,
     })
     .returning('id');
-  await conn('reminders').where({ id: t.id }).update({ next_due_at: next, last_notified_at: null });
+  // The next round has not been worked on yet.
+  await conn('reminders').where({ id: t.id }).update({ next_due_at: next, last_notified_at: null, in_progress: false });
   return { round: { id: (round as { id: string }).id, task_id: t.id, title: t.title, was_due_at: t.next_due_at, next_due_at: next } };
 }
 

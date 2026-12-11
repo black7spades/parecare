@@ -726,6 +726,8 @@ export interface Task {
   claimed_by: string | null;
   claimed_at: string | null;
   claimed_by_name: string | null;
+  /** Someone is working on it. Separate from claiming it, and with no start date. */
+  in_progress?: boolean;
   co_owners: { id: string; display_name: string }[];
   /** Set when this task is a next step from an appointment. */
   appointment_id?: string | null;
@@ -1855,6 +1857,8 @@ export interface Treatment {
   schedule_times: string[] | null;
   as_needed: boolean;
   active: boolean;
+  /** active, paused, completed or discontinued. */
+  current_status?: string | null;
   metrics: TreatmentMetric[];
   last_observed_at?: string | null;
   /** Who provides it. */

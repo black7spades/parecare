@@ -35,6 +35,8 @@ import { usePickablePeople, personOption } from '../../../components/PersonPicke
 import { REPEAT_CHOICES, repeatLabel } from '../../../lib/repeat';
 import { bookingTitleFromTask } from '../../../lib/booking';
 import { browserTimeZone } from '../../../lib/datetime';
+import { StatusPill } from '../../../components/ui/StatusPill';
+import { appointmentStatus } from '../../../lib/status';
 import { doctorViewLabel, type TestResult } from '../../../lib/lifeEvents';
 
 const inputClass =
@@ -539,13 +541,12 @@ export function AppointmentsPage() {
                   </td>
                   <td className="px-3 py-2 text-muted hidden 2xl:table-cell">{a.location ?? ''}</td>
                   <td className="px-3 py-2 text-ink">
+                    <StatusPill tone={appointmentStatus(a.status).tone}>{statusLabel(a.status)}</StatusPill>
                     {waitingToBook(a) && canEdit ? (
-                      <Button size="xs" variant="ghost" className="whitespace-nowrap" aria-label={`Book ${a.title}`} onClick={() => setEditing(a)}>
+                      <Button size="xs" variant="ghost" className="whitespace-nowrap ml-1" aria-label={`Book ${a.title}`} onClick={() => setEditing(a)}>
                         Book it
                       </Button>
-                    ) : (
-                      statusLabel(a.status)
-                    )}
+                    ) : null}
                   </td>
                   <td className="px-3 py-2 text-ink max-w-xs">
                     {a.outcome ? (
@@ -586,7 +587,8 @@ export function AppointmentsPage() {
           key={`panel-${current.id}`}
           kindLabel="Appointment"
           title={current.title}
-          subtitle={current.starts_at ? whenText(current, 'EEEE d MMMM yyyy') : waitingToBook(current) ? 'Not booked yet' : 'Cancelled'}
+          subtitle={current.starts_at ? whenText(current, 'EEEE d MMMM yyyy') : undefined}
+          status={{ label: statusLabel(current.status), tone: appointmentStatus(current.status).tone }}
           kind="appointments"
           recordId={current.id}
           profileId={profile.id}
@@ -621,9 +623,12 @@ export function AppointmentsPage() {
             { label: 'How to get ready', value: current.preparation ? <LinkedText text={current.preparation} canEdit={false} /> : null },
             {
               label: 'Status',
-              value: waitingToBook(current) && canEdit
-                ? <Button size="xs" variant="ghost" onClick={() => setEditing(current)}>Book it</Button>
-                : statusLabel(current.status),
+              value: (
+                <span>
+                  <StatusPill tone={appointmentStatus(current.status).tone}>{statusLabel(current.status)}</StatusPill>
+                  {waitingToBook(current) && canEdit ? <Button size="xs" variant="ghost" className="ml-1" onClick={() => setEditing(current)}>Book it</Button> : null}
+                </span>
+              ),
             },
             { label: 'Outcome', value: current.outcome ? (
               <ForwardedText

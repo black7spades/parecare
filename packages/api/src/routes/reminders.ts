@@ -206,6 +206,7 @@ remindersRouter.patch('/:reminderId', requireAuth, async (req, res) => {
     sentiment: z.number().int().min(1).max(6).optional().nullable(),
     completion_reason: z.string().max(100).optional().nullable(),
     completion_note: z.string().max(240).optional().nullable(),
+    in_progress: z.boolean().optional(),
   }).safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: plainError, code: 'VALIDATION_ERROR' });
@@ -213,7 +214,7 @@ remindersRouter.patch('/:reminderId', requireAuth, async (req, res) => {
   }
   const profileId = String(req.params['id']);
   const taskId = String(req.params['reminderId']);
-  const { completed, sentiment, completion_reason, completion_note, ...edits } = parsed.data;
+  const { completed, sentiment, completion_reason, completion_note, in_progress, ...edits } = parsed.data;
 
   try {
     const done = await db.transaction(async (trx) => {
@@ -248,12 +249,20 @@ remindersRouter.patch('/:reminderId', requireAuth, async (req, res) => {
         // Reopening a parked or stopped step starts it again.
         await settleDecisions(trx, profileId, 'task', taskId, req.account!.id);
       }
+      // In progress is for open tasks; a task ticked off in the same change is done, not in progress.
+      if (in_progress !== undefined && completed !== true) {
+        await trx('reminders').where({ id: taskId, completed: false }).update({ in_progress });
+      }
       if (Object.keys(update).length) await trx('reminders').where({ id: taskId }).update(update);
       return { ...result, round };
     });
     if (!done) {
       res.status(404).json({ error: 'Task not found', code: 'NOT_FOUND' });
       return;
+    }
+    // Only the state changed: say so in the task's history in words.
+    if (in_progress !== undefined && completed === undefined && !Object.values(edits).some((v) => v !== undefined)) {
+      res.locals['auditEntries'] = [{ action: 'updated', entity_id: taskId, summary: in_progress ? 'Marked in progress' : 'No longer in progress' }];
     }
     res.json({ reminder: await oneTask(profileId, taskId), filed: done.filed, round: done.round });
   } catch (err) {

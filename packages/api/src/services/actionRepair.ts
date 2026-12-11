@@ -51,6 +51,7 @@ export const PROFILE_ACTION_REFERENCE = [
   '- {"type":"update_appointment","title":its current title, then any of "new_title","provider_name","location","starts_at" (to move it),"ends_at","status":"scheduled|completed|cancelled|missed","notes","cost_actual"}',
   '- {"type":"complete_task","title":the open task title,"completion_note":optional}',
   '- {"type":"reschedule_task","title":the open task title,"due_at":"ISO, or YYYY-MM-DD for any time that day","repeat":optional "once|daily|weekly|fortnightly|monthly|three_monthly|six_monthly|yearly"}',
+  '- {"type":"task_progress","title":the open task title,"in_progress":true or false}',
   '- {"type":"park_or_stop","decision":"park|stop","what":the step, appointment, treatment or medicine by name,"look_again_on":optional YYYY-MM-DD for park,"reason":optional,"at_appointment":optional visit title} parks something for now or stops it for good; a medicine is stopped, never parked',
   '- {"type":"start_again","what":the name of something parked or stopped}',
   '- {"type":"record_cost","amount":number,"spent_on":optional YYYY-MM-DD,"description":optional,"funding_source":optional "self|ndis|private_health|medicare|government|other"}',

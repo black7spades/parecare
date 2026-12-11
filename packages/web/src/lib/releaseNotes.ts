@@ -20,6 +20,20 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.66.0',
+    date: '2026-12-11',
+    summary: 'Mark a task In progress, and see every status in its own colour.',
+    groups: [
+      { heading: 'Added', items: [
+        'In progress. Open a task and choose In progress to show it is being worked on. The button stays blue while it is, and choosing it again sets the task back to open. In progress is separate from claiming a task and needs no start date. The Tasks status filter has In progress, and Pare understands "the DSP claim is under way", or type /progress.',
+      ] },
+      { heading: 'Changed', items: [
+        'A colour for every state. Status reads at a glance on every page: grey for open, blue for in progress, amber for parked, red for overdue or missed, green for done and violet for stopped or cancelled. Tasks, appointments, treatments, medicines and the next steps on How did it go all use the same colours, always with the word beside them.',
+        'Buttons in the colour of what they do. In progress is blue, Park is amber, Stop is violet and Done is green, so the button for each state matches the colour that state shows in the list.',
+      ] },
+    ],
+  },
+  {
     version: '0.65.1',
     date: '2026-12-11',
     summary: 'Shorter buttons.',
