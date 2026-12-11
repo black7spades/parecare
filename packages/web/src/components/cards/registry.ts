@@ -1,3 +1,4 @@
+import { GlanceCard } from './profile/GlanceCard';
 import { ProfileContactCard } from './profile/ProfileContactCard';
 import { ConditionsCard } from './profile/ConditionsCard';
 import { NeurotypesCard } from './profile/NeurotypesCard';
@@ -18,9 +19,16 @@ import type { CardDefinition } from './types';
  *
  * Each key is kept in whatever arrangement somebody has saved, so a key
  * never changes once it has shipped. Same rule as the sections in the
- * sidebar, and for the same reason.
+ * sidebar, and for the same reason. The API keeps the same list, with the
+ * same keys and names, for Pare (packages/api/src/services/overviewLayout.ts):
+ * a card added here is added there too.
+ *
+ * Needs attention is not a card here: it always comes first and cannot be
+ * hidden, because it is where a missed dose or an overdue task shows.
  */
 export const PROFILE_CARDS: CardDefinition[] = [
+  // Four tiles: what is next, due today, still open, filed last.
+  { key: 'glance', label: 'At a glance', Component: GlanceCard, bare: true },
   // What changed since this person last looked leads, so a busy week shows.
   { key: 'recent', label: 'Recent activity', Component: RecentActivityCard },
   // What someone starting a shift needs before anything else. It leads for

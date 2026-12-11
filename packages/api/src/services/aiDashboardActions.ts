@@ -5,6 +5,7 @@ import { getEffectiveTier, PLAN_LIMITS, getCareAccess } from '../middleware/subs
 import { extractActionBlocks, collectActions, crossProfileActionSchema, resolveProfileByName, toJsonSchema, type CrossProfileAction, type ExtractedActions } from './aiActions';
 import { addPracticeMember } from './providerPractices';
 import { enrolDefaultJourney } from './journeys';
+import { changeOverviewCard, OVERVIEW_CHANGES } from './overviewLayout';
 import type { Account, CareProfile } from '../types';
 
 /**
@@ -71,7 +72,22 @@ const addToPracticeSchema = z.object({
   email: z.string().max(255).optional().nullable(),
 });
 
-export const dashboardActionSchema = z.discriminatedUnion('action', [navigateSchema, createProfileSchema, proposeCompleteTaskSchema, addToPracticeSchema]);
+// Hide, show or move a card on the overview, for everyone they look after:
+// "hide the health spend card", "put the care log at the top".
+const arrangeOverviewSchema = z.object({
+  action: z.literal('arrange_overview'),
+  // The card's key or the name people see; matched in changeOverviewCard.
+  card: z.string().min(1).max(80),
+  change: z.enum(OVERVIEW_CHANGES),
+});
+
+export const dashboardActionSchema = z.discriminatedUnion('action', [
+  navigateSchema,
+  createProfileSchema,
+  proposeCompleteTaskSchema,
+  addToPracticeSchema,
+  arrangeOverviewSchema,
+]);
 export type DashboardAction = z.infer<typeof dashboardActionSchema>;
 
 /**
@@ -241,6 +257,8 @@ export async function executeDashboardActions(actions: DashboardAction[], accoun
           email: action.email,
         });
         outcomes.push(outcome);
+      } else if (action.action === 'arrange_overview') {
+        outcomes.push(await changeOverviewCard(account, action.card, action.change));
       } else if (action.action === 'propose_complete_task') {
         const { confirmation, outcome } = await proposeCompleteTask(action, account);
         if (confirmation) confirmations.push(confirmation);

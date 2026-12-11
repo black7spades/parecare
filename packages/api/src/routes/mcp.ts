@@ -152,7 +152,8 @@ const ACTION_DESCRIPTIONS: Record<string, string> = {
 const NEEDS_CONFIRMATION = new Set(['add_medication', 'update_medication', 'stop_medication']);
 
 /** Actions that are not offered as tools: handled differently here. */
-const SKIPPED_ACTIONS = new Set(['need_clarification', 'add_to_practice']);
+// arrange_overview changes how the app's overview looks, not anyone's record.
+const SKIPPED_ACTIONS = new Set(['need_clarification', 'add_to_practice', 'arrange_overview']);
 
 type PersonResult =
   | { ok: true; profileId: string; name: string; access: CareAccess }

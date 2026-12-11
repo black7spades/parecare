@@ -6,6 +6,20 @@ in the sidebar, which links on to the exact commit each build came from, so the
 record of updates stays traceable to source. Versions follow
 [semantic versioning](https://semver.org).
 
+## [0.67.0] - 2026-12-11
+
+### Added
+
+- **Choose your overview cards.** Settings has a new Your overview section with every card on the overview in a list. Untick a card to hide it, and drag a card by its handle to move it. One arrangement covers everyone you look after and is the same on every device. Reset puts back the usual order with every card showing. Needs attention always comes first and cannot be hidden.
+- **Ask Pare to arrange the overview.** "Hey Pare, hide the health spend card" hides it, "show it again" brings it back and "put the care log first" moves it. Typing /hide or /show does the same.
+
+### Changed
+
+- **Cards are arranged in Settings.** Edit view and the move arrows are gone from the overview, and Arrange cards above the cards opens the list in Settings. An order set with the old arrows is not carried over.
+- **At a glance is a card.** The four tiles at the top can now be moved or hidden like any other card. Needs attention now sits above them, first on every overview.
+- **Next visit choices.** The Next visit card's own choices open from Change card on the card.
+- **Fewer words around pickers.** Lines that only said to pick something, such as "Name whoever holds it" under power of attorney, are gone from the power of attorney picker and a few other places.
+
 ## [0.66.0] - 2026-12-11
 
 ### Added

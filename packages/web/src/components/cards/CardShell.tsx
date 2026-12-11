@@ -1,12 +1,14 @@
-import { createContext, useContext, useEffect } from 'react';
+import { createContext, useContext, type ReactNode } from 'react';
 
 /**
- * The box a card sits in: its heading, the fold-away control, and the arrows
- * for moving it when somebody is rearranging.
+ * The box a card sits in: its heading and the fold-away control.
  *
  * The card draws this itself rather than the screen drawing it around the
  * card. That is what allows a card with nothing to say to draw nothing at
  * all, instead of leaving an empty titled box behind.
+ *
+ * Moving and hiding cards happens in Settings, never on the cards, so the
+ * overview stays a place for reading.
  */
 
 export interface CardSlot {
@@ -15,13 +17,7 @@ export interface CardSlot {
   /** Something changed in this card since the person last looked. */
   fresh?: boolean;
   collapsed: boolean;
-  editView: boolean;
   onToggle: (key: string) => void;
-  onMove: (key: string, dir: -1 | 1) => void;
-  /** Cards say when they are on screen, so the arrows know the real ends. */
-  onShown: (key: string, shown: boolean) => void;
-  isFirst: boolean;
-  isLast: boolean;
 }
 
 const SlotContext = createContext<CardSlot | null>(null);
@@ -35,26 +31,14 @@ export function useCardSlot(): CardSlot | null {
 
 /**
  * `title` replaces the card's usual heading when it needs to say more, such
- * as the date it counts from.
+ * as the date it counts from. `action` sits at the right of the heading, for
+ * a card with choices of its own.
  */
-export function CardShell({ children, title }: { children: React.ReactNode; title?: string }) {
+export function CardShell({ children, title, action }: { children: ReactNode; title?: string; action?: ReactNode }) {
   const slot = useCardSlot();
-
-  // Being on screen is what makes the up and down arrows honest. Without it
-  // the top card gets a live "move up" that swaps it with something hidden
-  // and appears to do nothing, which is the worst kind of control to give
-  // somebody who is already tired.
-  const shown = slot?.onShown;
-  const key = slot?.cardKey;
-  useEffect(() => {
-    if (!shown || !key) return;
-    shown(key, true);
-    return () => shown(key, false);
-  }, [shown, key]);
-
   if (!slot) return <div className="card">{children}</div>;
 
-  const { cardKey, label, fresh, collapsed, editView, onToggle, onMove, isFirst, isLast } = slot;
+  const { cardKey, label, fresh, collapsed, onToggle } = slot;
 
   return (
     <div className="card scroll-mt-4" id={`card-${cardKey}`}>
@@ -74,28 +58,7 @@ export function CardShell({ children, title }: { children: React.ReactNode; titl
             </span>
           ) : null}
         </button>
-        {editView ? (
-          <span className="flex items-center gap-1">
-            <button
-              type="button"
-              aria-label={`Move ${label} up`}
-              disabled={isFirst}
-              onClick={() => onMove(cardKey, -1)}
-              className="p-1 text-xs text-muted hover:text-ink disabled:opacity-30"
-            >
-              ↑
-            </button>
-            <button
-              type="button"
-              aria-label={`Move ${label} down`}
-              disabled={isLast}
-              onClick={() => onMove(cardKey, 1)}
-              className="p-1 text-xs text-muted hover:text-ink disabled:opacity-30"
-            >
-              ↓
-            </button>
-          </span>
-        ) : null}
+        {action && !collapsed ? action : null}
       </div>
       {collapsed ? null : <div className="mt-3">{children}</div>}
     </div>

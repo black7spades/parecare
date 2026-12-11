@@ -377,7 +377,6 @@ function LinkDialog({ address, onClose, onLinked }: { address: DirectoryAddress 
 
   return (
     <Modal open onClose={onClose} title={`Link ${address.formatted ?? 'address'} to profiles`}>
-      <p className="text-sm text-muted mb-3">Select which profiles this address belongs to.</p>
       {unlinked.length === 0 ? (
         <p className="text-sm text-muted py-4 text-center">Already linked to all profiles.</p>
       ) : (
@@ -427,7 +426,6 @@ function LinkAllDialog({ addresses, onClose, onLinked }: { addresses: DirectoryA
 
   return (
     <Modal open onClose={onClose} title={`Link ${addresses.length} addresses to profiles`}>
-      <p className="text-sm text-muted mb-3">Select profiles to link all {addresses.length} selected addresses to.</p>
       {profiles.length === 0 ? (
         <p className="text-sm text-muted py-4 text-center">No profiles found.</p>
       ) : (

@@ -13,6 +13,7 @@ import { requireAuth } from '../middleware/auth';
 import { generateSecret, otpauthUrl, verifyTotp } from '../services/totp';
 import { uploadFile, deleteFile, getDownloadUrl } from '../services/storage';
 import { createAccount, composeDisplayName, splitDisplayName, AccountError } from '../services/accounts';
+import { layoutInputSchema, layoutOf, saveLayout } from '../services/overviewLayout';
 import type { Account } from '../types';
 
 export const authRouter = Router();
@@ -400,6 +401,21 @@ authRouter.patch('/me', requireAuth, async (req, res) => {
 
   await db('accounts').where({ id: account.id }).update({ ...updates, updated_at: db.fn.now() });
   res.json({ message: 'Account updated.' });
+});
+
+// How this person has arranged the overview: one arrangement for everyone
+// they look after, so it is the same on every device.
+authRouter.get('/me/overview', requireAuth, (req, res) => {
+  res.json({ layout: layoutOf(req.account!) });
+});
+
+authRouter.put('/me/overview', requireAuth, async (req, res) => {
+  const parsed = layoutInputSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid request', code: 'VALIDATION_ERROR' });
+    return;
+  }
+  res.json({ layout: await saveLayout(req.account!.id, parsed.data) });
 });
 
 // Upload / replace the current user's avatar

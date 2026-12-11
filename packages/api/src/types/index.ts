@@ -41,6 +41,8 @@ export interface Account {
   timezone: string | null;
   /** Per-kind notification choices; a kind is on unless switched off. */
   notification_prefs: Record<string, unknown>;
+  /** The order and hidden cards of their overview; null until they arrange it. */
+  overview_layout?: { order?: unknown; hidden?: unknown } | null;
   created_at: string | Date;
   updated_at: string | Date;
 }

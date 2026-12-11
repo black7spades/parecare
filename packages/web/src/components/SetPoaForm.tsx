@@ -89,7 +89,7 @@ export function SetPoaForm({
   return (
     <div className="space-y-2">
       {!compact ? (
-        <p className="text-sm text-muted">No power of attorney recorded yet. Name whoever holds it:</p>
+        <p className="text-sm text-muted">No power of attorney recorded yet.</p>
       ) : null}
       <div className="flex flex-wrap items-end gap-2">
         <label className="flex flex-col gap-1">
@@ -106,7 +106,7 @@ export function SetPoaForm({
                 {members.map((m) => (
                   <option key={m.id} value={`member:${m.id}`}>
                     {m.display_name}
-                    {m.relationship ? ` — ${m.relationship}` : ''}
+                    {m.relationship ? `, ${m.relationship}` : ''}
                   </option>
                 ))}
               </optgroup>
@@ -115,7 +115,7 @@ export function SetPoaForm({
               <optgroup label="Organisations">
                 {providers.map((p) => (
                   <option key={p.id} value={`provider:${p.id}`}>
-                    {p.name} — {providerTypeLabel(p.provider_type)}
+                    {p.name}, {providerTypeLabel(p.provider_type)}
                   </option>
                 ))}
               </optgroup>

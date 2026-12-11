@@ -54,6 +54,7 @@ import {
 import { ownershipFrom, syncEquipmentTasks } from './equipment';
 import { changeCarePhase } from './journeys';
 import { itemByTitle } from './journeyItems';
+import { changeOverviewCard, OVERVIEW_CHANGES } from './overviewLayout';
 
 /**
  * Actions the assistant can carry out on the user's behalf: logging a care
@@ -885,6 +886,18 @@ const recordReadingSchema = z.object({
 });
 
 /**
+ * Hide, show or move a card on the overview. One arrangement for the whole
+ * account, the same one Settings edits, so it is not a change to anybody's
+ * record and anyone may make it, view-only helpers too.
+ */
+export const arrangeOverviewSchema = z.object({
+  type: z.literal('arrange_overview'),
+  // The card's key or the name people see; matched in changeOverviewCard.
+  card: z.string().min(1).max(80),
+  change: z.enum(OVERVIEW_CHANGES),
+});
+
+/**
  * Not a change at all: the assistant asking back rather than guessing. It
  * writes nothing, and renders as a question with the choices it needs an
  * answer to, so an ambiguous name or a missing time stops the action instead
@@ -954,6 +967,7 @@ export const actionSchema = z.discriminatedUnion('type', [
   recordResultSchema,
   setFundingPlanSchema,
   recordMoveIntoCareSchema,
+  arrangeOverviewSchema,
   needClarificationSchema,
 ]);
 export type AssistantAction = z.infer<typeof actionSchema>;
@@ -3301,6 +3315,9 @@ async function executeOne(
         audit: (entityType, summary, entityId) => audit(profileId, account.id, entityType, summary, entityId),
         linkSource,
       });
+    case 'arrange_overview': {
+      return changeOverviewCard(account, action.card, action.change);
+    }
     case 'need_clarification': {
       const options = action.options?.length ? ` ${action.options.join(' or ')}?` : '';
       return `${CLARIFY_MARK} ${action.question}${options}`;
@@ -3320,7 +3337,12 @@ export async function executeActions(
 ): Promise<string[]> {
   if (actions.length === 0) return [];
   if (access.level === 'viewer') {
-    return ['No changes were made: you have view-only access to this care profile.'];
+    // Arranging the overview is their own, so view-only does not stop it.
+    const own = actions.filter((a) => a.type === 'arrange_overview');
+    const results: string[] = [];
+    for (const a of own) results.push(String(await executeOne(a, profileId, account, access, timeZone)));
+    if (own.length < actions.length) results.push('No changes were made: you have view-only access to this care profile.');
+    return results;
   }
   return auditContext.run(
     { source: attribution?.source ?? 'person', undoBatch: attribution?.undoBatch ?? null, sourceDocumentId: attribution?.sourceDocumentId ?? null },

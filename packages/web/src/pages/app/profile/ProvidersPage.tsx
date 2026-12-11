@@ -590,7 +590,6 @@ function ProviderPicker({
   if (!open) return null;
   return (
     <Modal open onClose={onClose} title={`Link an existing ${KIND_WORDS[kind].one}`}>
-      <p className="text-sm text-muted mb-3">Pick one already in your directory to link to this profile.</p>
       <Input
         placeholder={`Filter ${KIND_WORDS[kind].many.toLowerCase()}…`}
         value={search}

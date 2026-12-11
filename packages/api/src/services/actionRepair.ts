@@ -1,5 +1,6 @@
 import { complete, isAiConfigured } from './aiProvider';
 import { getAiConfig } from '../config/settings';
+import { OVERVIEW_CARD_LIST } from './overviewLayout';
 
 /**
  * A safety net for weak models. Some models, especially small local ones,
@@ -54,6 +55,7 @@ export const PROFILE_ACTION_REFERENCE = [
   '- {"type":"task_progress","title":the open task title,"in_progress":true or false}',
   '- {"type":"park_or_stop","decision":"park|stop","what":the step, appointment, treatment or medicine by name,"look_again_on":optional YYYY-MM-DD for park,"reason":optional,"at_appointment":optional visit title} parks something for now or stops it for good; a medicine is stopped, never parked',
   '- {"type":"start_again","what":the name of something parked or stopped}',
+  `- {"type":"arrange_overview","card":one of ${OVERVIEW_CARD_LIST},"change":"hide|show|top|bottom|up|down"} hides, shows or moves an overview card`,
   '- {"type":"record_cost","amount":number,"spent_on":optional YYYY-MM-DD,"description":optional,"funding_source":optional "self|ndis|private_health|medicare|government|other"}',
   '- {"type":"record_reading","treatment_name":exact name,"observed_at":optional ISO,"status":"completed|partial|skipped|refused","notes":required unless completed,"values":[{"metric_name":exact measure name,"value_number":number}]}',
   '- {"type":"record_hospital_stay","hospital":required,"admitted_on":YYYY-MM-DD,"discharged_on":optional,"ward":optional,"treating_team":optional,"reason":optional}',
@@ -68,6 +70,7 @@ export function dashboardActionReference(openProfileName: string | null): string
   return [
     '- {"type":"cross_profile_log","entries":[{"profile_name":"exact person name","entry_type":"observation|visit|medication|medical_appointment|phone_call|decision_made|concern_raised|handover","title":optional,"body":required,"occurred_at":optional ISO}]}',
     '- {"type":"cross_profile_medications","entries":[{"profile_name":"exact person name","medication_name":"exact name","status":"given|refused|omitted|held|self_administered|not_in_stock","dose_given":optional,"notes":required when refused, omitted or held,"reason":optional,"administered_at":optional ISO}]}',
+    `- {"action":"arrange_overview","card":one of ${OVERVIEW_CARD_LIST},"change":"hide|show|top|bottom|up|down"} hides, shows or moves an overview card; no person needed`,
     '- {"type":"profile_actions","entries":[{"profile_name":"exact person name","action":{ one single-profile action }}]} where a single-profile action is any of:',
     PROFILE_ACTION_REFERENCE.replace(/^/gm, '    '),
     openProfileName
