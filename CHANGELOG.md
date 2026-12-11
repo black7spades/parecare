@@ -6,6 +6,15 @@ in the sidebar, which links on to the exact commit each build came from, so the
 record of updates stays traceable to source. Versions follow
 [semantic versioning](https://semver.org).
 
+## [0.68.0] - 2026-12-11
+
+### Changed
+
+- **Pare knows what is already being done.** The Pare summary on Current health now reads the visits, tests, hospital and emergency visits and bookings for each illness. It says what has happened and what is being waited on, such as "three GP visits since 20 November, and the neurologist is not booked yet", instead of telling you to see your GP again.
+- **The summary keeps up.** When a visit, result, booking or symptom reading is added, the Pare summary rewrites itself the next time you open the page. A summary you wrote yourself is kept, with a note when something newer is on file.
+- **Fewer GP reminders while care is moving.** A health alert stays quiet for 14 days after a visit or hospital stay for that illness, or while a visit is booked. It comes back straight away if the symptoms get worse than they were at that visit.
+- **Alerts name what you are waiting on.** When a specialist or other booking is still being arranged, the health alert names it and offers help chasing it, instead of suggesting the GP.
+
 ## [0.67.0] - 2026-12-11
 
 ### Added

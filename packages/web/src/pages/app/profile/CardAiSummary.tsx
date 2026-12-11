@@ -12,6 +12,8 @@ export interface OverviewCardSummary {
   source: 'ai' | 'edited';
   generated_at: string | null;
   updated_at: string;
+  /** Written before the latest change to what it summarises, such as a new visit or result. */
+  stale?: boolean;
 }
 
 /**
@@ -23,8 +25,11 @@ const alreadyAsked = new Set<string>();
 
 /**
  * The stored Pare summary shown at the top of an overview card. Written
- * once by the assistant and kept, never regenerated on page load; carers
- * with edit access get icon controls to regenerate, edit and save it.
+ * once by the assistant and kept; carers with edit access get icon controls
+ * to regenerate, edit and save it. When the record behind a Pare-written
+ * summary changes (a new visit, result or booking), it is rewritten once on
+ * the next load. A summary a carer wrote is never replaced: it gets a note
+ * that newer care is on file instead.
  */
 export function CardAiSummary({
   profileId,
@@ -107,6 +112,18 @@ export function CardAiSummary({
     generateMutation.mutate();
   }, [pareOn, autoGenerate, canEdit, isLoading, summary, generateMutation, profileId, cardKey]);
 
+  // Out of date: rewrite a Pare-written summary once, quietly. Keyed by when
+  // it was written, so each version is only ever replaced once.
+  useEffect(() => {
+    if (!summary?.stale || summary.source !== 'ai') return;
+    const asked = `${profileId}:${cardKey}:${summary.generated_at ?? summary.updated_at}`;
+    // A summary already on file was asked for once, so no autoGenerate needed.
+    if (!pareOn || !canEdit || alreadyAsked.has(asked) || generateMutation.isPending) return;
+    alreadyAsked.add(asked);
+    silentAttempt.current = true;
+    generateMutation.mutate();
+  }, [pareOn, canEdit, summary, generateMutation, profileId, cardKey]);
+
   if (isLoading) return null;
   if (!summary && !canEdit) return null;
   // With no assistant attached there is nothing to offer: the card itself is the summary.
@@ -147,6 +164,13 @@ export function CardAiSummary({
             <p className="text-sm text-muted">Pare is writing a summary…</p>
           ) : summary ? (
             <p className="text-sm text-ink leading-relaxed whitespace-pre-wrap">{summary.content}</p>
+          ) : null}
+          {summary?.stale && summary.source === 'edited' && !editing && !generateMutation.isPending ? (
+            <p className="mt-1 text-xs text-muted">
+              {canEdit && pareOn
+                ? 'Something new has been recorded since this was written. Regenerate it to have Pare include it.'
+                : 'Something new has been recorded since this was written.'}
+            </p>
           ) : null}
           {error ? <p className="mt-1 text-xs text-red-600">{error}</p> : null}
         </div>

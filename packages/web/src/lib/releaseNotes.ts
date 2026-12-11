@@ -20,6 +20,19 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.68.0',
+    date: '2026-12-11',
+    summary: 'Pare and health alerts now know about the visits, tests and bookings already underway.',
+    groups: [
+      { heading: 'Changed', items: [
+        'Pare knows what is already being done. The Pare summary on Current health now reads the visits, tests, hospital and emergency visits and bookings for each illness. It says what has happened and what is being waited on, such as "three GP visits since 20 November, and the neurologist is not booked yet", instead of telling you to see your GP again.',
+        'The summary keeps up. When a visit, result, booking or symptom reading is added, the Pare summary rewrites itself the next time you open the page. A summary you wrote yourself is kept, with a note when something newer is on file.',
+        'Fewer GP reminders while care is moving. A health alert stays quiet for 14 days after a visit or hospital stay for that illness, or while a visit is booked. It comes back straight away if the symptoms get worse than they were at that visit.',
+        'Alerts name what you are waiting on. When a specialist or other booking is still being arranged, the health alert names it and offers help chasing it, instead of suggesting the GP.',
+      ] },
+    ],
+  },
+  {
     version: '0.67.0',
     date: '2026-12-11',
     summary: 'Choose which cards show on the overview and put them in your own order, in Settings or by asking Pare.',

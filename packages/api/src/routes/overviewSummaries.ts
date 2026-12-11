@@ -4,6 +4,7 @@ import { db } from '../config/database';
 import { requireAuth } from '../middleware/auth';
 import { isCurrentHealthCondition } from '../services/healthAlerts';
 import { toneGuidance } from '../services/aiTone';
+import { buildCareSoFar, careSoFarLines } from '../services/careSoFar';
 
 /**
  * Stored AI summaries for the overview cards of a care profile. A summary
@@ -20,11 +21,66 @@ type CardKey = (typeof CARD_KEYS)[number];
 
 const isCardKey = (v: string): v is CardKey => (CARD_KEYS as readonly string[]).includes(v);
 
+/** The current illnesses that the Current health card shows. */
+async function currentHealthConditions(profileId: string) {
+  return (
+    await db('medical_conditions')
+      .where({ care_profile_id: profileId })
+      .whereNull('resolved_on')
+      .where((qb) => qb.whereNull('status').orWhereNot('status', 'resolved'))
+      .orderBy('started_on', 'desc')
+  ).filter(isCurrentHealthCondition);
+}
+
+const latest = (...values: Array<Date | string | null | undefined>): number =>
+  Math.max(0, ...values.filter(Boolean).map((v) => new Date(v as string | Date).getTime()));
+
+/**
+ * When anything the Current health summary is written from last changed:
+ * the illnesses, their symptoms and readings, and the care so far. A stored
+ * summary older than this no longer tells the whole story.
+ */
+async function healthChangedAt(profileId: string): Promise<number> {
+  const conditions = await currentHealthConditions(profileId);
+  if (conditions.length === 0) return 0;
+  const ids = conditions.map((c) => c.id as string);
+  const [care, symptom, reading] = await Promise.all([
+    buildCareSoFar(conditions),
+    db('condition_symptoms').whereIn('condition_id', ids).max('updated_at as at').first(),
+    db('condition_symptom_readings as r')
+      .join('condition_symptoms as s', 's.id', 'r.symptom_id')
+      .whereIn('s.condition_id', ids)
+      .max('r.recorded_at as at')
+      .first(),
+  ]);
+  return latest(
+    ...conditions.map((c) => c.updated_at as Date | null),
+    ...[...care.values()].map((c) => c.changed_at),
+    (symptom as { at?: Date | null } | undefined)?.at,
+    (reading as { at?: Date | null } | undefined)?.at
+  );
+}
+
+type StoredSummary = { card_key: string; content: string; source: string; generated_at: Date | null; updated_at: Date | null };
+
+/** Marks a stored health summary that was written before the latest change. */
+async function withStale<T extends StoredSummary>(profileId: string, summaries: T[]): Promise<Array<T & { stale: boolean }>> {
+  const health = summaries.find((s) => s.card_key === 'health');
+  const changed = health ? await healthChangedAt(profileId) : 0;
+  return summaries.map((s) => {
+    if (s.card_key !== 'health') return { ...s, stale: false };
+    // An edited summary dates from its edit, a generated one from its writing.
+    const written = latest(s.source === 'edited' ? s.updated_at : s.generated_at ?? s.updated_at);
+    return { ...s, stale: changed > written };
+  });
+}
+
 overviewSummariesRouter.get('/', requireAuth, async (req, res) => {
-  const summaries = await db('overview_card_summaries')
-    .where({ care_profile_id: req.params['id'] })
-    .select('card_key', 'content', 'source', 'generated_at', 'updated_at');
-  res.json({ summaries });
+  const profileId = String(req.params['id']);
+  const summaries = (await db('overview_card_summaries')
+    .where({ care_profile_id: profileId })
+    .select('card_key', 'content', 'source', 'generated_at', 'updated_at')) as StoredSummary[];
+  res.json({ summaries: await withStale(profileId, summaries) });
 });
 
 /**
@@ -99,14 +155,12 @@ async function buildContext(cardKey: CardKey, profileId: string, careName: strin
     // What the Current health card shows: unresolved illnesses, injuries
     // and recoveries from the conditions record, with each symptom's
     // severity course from its dated readings.
-    const conditions = (
-      await db('medical_conditions')
-        .where({ care_profile_id: profileId })
-        .whereNull('resolved_on')
-        .where((qb) => qb.whereNull('status').orWhereNot('status', 'resolved'))
-        .orderBy('started_on', 'desc')
-    ).filter(isCurrentHealthCondition);
+    const conditions = await currentHealthConditions(profileId);
     const conditionIds = conditions.map((c) => c.id as string);
+    // What is already being done about each illness: visits, tests,
+    // hospital, and the steps still open, so the summary never tells
+    // someone to do what they are already doing.
+    const care = await buildCareSoFar(conditions);
     const symptoms = conditionIds.length
       ? await db('condition_symptoms').whereIn('condition_id', conditionIds).whereNull('resolved_at')
       : [];
@@ -121,7 +175,7 @@ async function buildContext(cardKey: CardKey, profileId: string, careName: strin
         .map((s) => {
           const course = readings
             .filter((r) => r.symptom_id === s.id)
-            .map((r) => `${r.severity} on ${String(r.recorded_at).slice(0, 10)}`)
+            .map((r) => `${r.severity} on ${new Date(r.recorded_at).toISOString().slice(0, 10)}`)
             .join(' -> ');
           return `${s.name}: now ${s.severity}/10${course ? ` (course: ${course})` : ''}`;
         });
@@ -131,6 +185,7 @@ async function buildContext(cardKey: CardKey, profileId: string, careName: strin
         c.is_contagious ? '  contagious' : null,
         c.isolation_required ? '  isolation required' : null,
         syms.length > 0 ? `  current symptoms (severity on a 1 to 10 scale): ${syms.join('; ')}` : null,
+        ...careSoFarLines(care.get(c.id as string)),
       ]
         .filter(Boolean)
         .join('\n');
@@ -161,7 +216,8 @@ async function buildContext(cardKey: CardKey, profileId: string, careName: strin
 
     const lines = [...conditionLines, ...statusLines];
     if (lines.length === 0) return null;
-    return `Current health issues for ${careName}:\n${lines.join('\n')}`;
+    const today = new Date().toISOString().slice(0, 10);
+    return `Today is ${today}.\nCurrent health issues for ${careName}:\n${lines.join('\n')}`;
   }
 
   // cardKey === 'log'
@@ -188,8 +244,15 @@ const CARD_INSTRUCTIONS: Record<CardKey, string> = {
     'what the traits, needs or supports might be: state the diagnosis plainly and invite them to add their own traits, ' +
     'needs and supports on this page so the summary can reflect them. Write 2 to 4 sentences.',
   health:
-    'Summarise the current health picture: what is going on and anything that genuinely needs attention. ' +
-    'Write 2 to 3 sentences.',
+    'Summarise the current health picture in two parts. First, how things are: the illnesses and how the symptoms ' +
+    'are going. Second, the care already underway, drawn only from the visits, tests, hospital or emergency visits ' +
+    'and open steps listed: say plainly what has been done and what is coming or being waited on, with counts and ' +
+    'dates where they help (for example "three GP visits since 20 November"). Anything listed as still open is ' +
+    'already in hand: name it as being waited on, never as something they should start. Never suggest seeing, ' +
+    'contacting or booking a GP, doctor or specialist when a visit is already done, booked or being arranged for ' +
+    'that illness. Suggest a step only when nothing listed covers it, such as a test the doctor wants to follow ' +
+    'up with no visit booked. When no care is listed at all and symptoms are high, a gentle suggestion to talk to ' +
+    'their GP is fine. Write 2 to 4 sentences.',
   log:
     'Summarise what has been happening lately based on the care log: patterns, notable events and anything ' +
     'worth knowing. Write 2 to 4 sentences.',
@@ -254,7 +317,7 @@ overviewSummariesRouter.post('/:cardKey/generate', requireAuth, async (req, res)
       return;
     }
     const summary = await upsertSummary(profileId, cardKey, content, 'ai', req.account!.id);
-    res.json({ summary });
+    res.json({ summary: { ...summary, stale: false } });
   } catch (err) {
     // The AI provider's own status must not become the client's: an upstream
     // 401/403 (a bad or revoked key) would otherwise read as the user's
@@ -285,5 +348,5 @@ overviewSummariesRouter.patch('/:cardKey', requireAuth, async (req, res) => {
     'edited',
     req.account!.id
   );
-  res.json({ summary });
+  res.json({ summary: { ...summary, stale: false } });
 });
