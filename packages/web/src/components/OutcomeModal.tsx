@@ -4,7 +4,8 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { format } from '../lib/dateFormat';
 import { api } from '../api/client';
 import { browserTimeZone } from '../lib/datetime';
-import { DETAIL_HINTS, QUICK_STEP_KEYS, useNextStepTypes, type NextStep } from '../lib/nextSteps';
+import { DETAIL_HINTS, useNextStepTypes, type NextStep } from '../lib/nextSteps';
+import { NextStepChips } from './NextStepChips';
 import { CatalogueCombo } from './CatalogueCombo';
 import { EditNextStepsModal } from './EditNextStepsModal';
 import { Button } from './ui/Button';
@@ -110,7 +111,6 @@ export function OutcomeModal({
   const queryClient = useQueryClient();
   const { data } = useNextStepTypes(profileId);
   const types = data?.types ?? [];
-  const quick = QUICK_STEP_KEYS.map((k) => types.find((t) => t.system_key === k)).filter((t): t is NonNullable<typeof t> => !!t);
 
   const [outcome, setOutcome] = useState(appointment.outcome ?? '');
   // What they said to each question brought to the visit.
@@ -422,13 +422,7 @@ export function OutcomeModal({
                 <Button size="xs" variant="ghost" className="ml-auto" onClick={() => setEditingList(true)}>Edit the list</Button>
               ) : null}
             </div>
-            <div className="flex flex-wrap gap-2">
-              {quick.map((t) => (
-                <Button key={t.id} size="xs" variant="secondary" onClick={() => addDraft(t.name)}>
-                  + {t.name}
-                </Button>
-              ))}
-            </div>
+            <NextStepChips profileId={profileId} types={types} onPick={addDraft} />
             <div className="max-w-sm">
               <CatalogueCombo
                 key={comboKey}

@@ -31,7 +31,7 @@ why, and it settles anything this guide does not cover.
   button, because to the user it is navigation.
 - Icon-only controls are allowed only for the remove cross on a chip,
   reorder arrows in an editable list, sort indicators in table column
-  headers, card collapse chevrons, pin toggles, navigation collapse
+  headers, card collapse chevrons, pin toggles, star toggles on a chip, navigation collapse
   controls (group chevrons, expand all and collapse all, and the
   sidebar show and hide toggle), the arrange/sort control and its
   lock-in-place tick in a nav group heading, and the per-row action set

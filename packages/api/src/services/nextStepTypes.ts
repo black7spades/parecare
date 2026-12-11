@@ -46,6 +46,23 @@ export const BUILT_IN_NEXT_STEPS: ReadonlyArray<{ key: string; name: string; boo
 
 const BOOKS = new Set(BUILT_IN_NEXT_STEPS.filter((s) => s.books).map((s) => s.key));
 
+/**
+ * Starred for everyone until they choose otherwise: the most common things
+ * people leave an appointment with.
+ */
+export const DEFAULT_STARRED_NEXT_STEP_KEYS = new Set([
+  'referral',
+  'follow_up',
+  'prescription',
+  'blood_test',
+  'urine_sample',
+  'xray',
+  'ultrasound',
+  'results',
+  'document',
+  'certificate',
+]);
+
 /** Other is kept: a next step whose kind is unclear goes there. */
 export const KEPT_NEXT_STEP_KEYS = new Set(['other']);
 export const KEPT_NEXT_STEP_REASON: Record<string, string> = {
@@ -116,4 +133,18 @@ export async function resolveNextStepTypeByName(accountId: string, name: string,
     if (again) return again.id;
     throw new Error('Could not add that kind of next step');
   }
+}
+
+/** Which of these kinds this person has starred, their own choices first, then the defaults. */
+export async function starredNextStepTypeIds(personId: string, types: NextStepType[], conn: Conn = db): Promise<Set<string>> {
+  const rows = (await conn('next_step_type_stars')
+    .where({ account_id: personId })
+    .whereIn('next_step_type_id', types.map((t) => t.id))
+    .select('next_step_type_id', 'starred')) as Array<{ next_step_type_id: string; starred: boolean }>;
+  const chosen = new Map(rows.map((r) => [r.next_step_type_id, r.starred]));
+  return new Set(
+    types
+      .filter((t) => chosen.get(t.id) ?? (!!t.system_key && DEFAULT_STARRED_NEXT_STEP_KEYS.has(t.system_key)))
+      .map((t) => t.id)
+  );
 }

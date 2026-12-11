@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../api/client';
 
 /**
@@ -16,6 +16,8 @@ export interface NextStepType {
   kept_reason: string | null;
   /** Present for the account owner only. */
   task_count?: number;
+  /** Starred by the person signed in, so it shows first when recording an outcome. */
+  starred?: boolean;
 }
 
 export interface NextStepTypeList {
@@ -56,22 +58,27 @@ export function useNextStepTypes(profileId: string) {
 }
 
 /**
- * The ones offered as one-tap choices when recording an outcome: the most
- * common things people leave an appointment with. Everything else is a
- * type-to-find away.
+ * Star or unstar a kind for the person signed in. The chip moves straight
+ * away, and moves back if the change does not save.
  */
-export const QUICK_STEP_KEYS = [
-  'referral',
-  'follow_up',
-  'prescription',
-  'blood_test',
-  'urine_sample',
-  'xray',
-  'ultrasound',
-  'results',
-  'document',
-  'certificate',
-];
+export function useStarNextStepType(profileId: string) {
+  const queryClient = useQueryClient();
+  const key = nextStepTypesKey(profileId);
+  return useMutation({
+    mutationFn: ({ id, starred }: { id: string; starred: boolean }) =>
+      api.put(`/care-profiles/${profileId}/next-step-types/${id}/star`, { starred }),
+    onMutate: async ({ id, starred }) => {
+      await queryClient.cancelQueries({ queryKey: key });
+      const prev = queryClient.getQueryData<NextStepTypeList>(key);
+      if (prev) queryClient.setQueryData<NextStepTypeList>(key, { ...prev, types: prev.types.map((t) => (t.id === id ? { ...t, starred } : t)) });
+      return { prev };
+    },
+    onError: (_err, _vars, ctx) => {
+      if (ctx?.prev) queryClient.setQueryData(key, ctx.prev);
+    },
+    onSettled: () => void queryClient.invalidateQueries({ queryKey: key }),
+  });
+}
 
 /** What to ask for in the details box, by kind, so people know what to write. */
 export const DETAIL_HINTS: Record<string, string> = {
