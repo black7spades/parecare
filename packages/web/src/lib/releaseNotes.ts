@@ -20,6 +20,16 @@ export interface Release {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.64.0',
+    date: '2026-12-11',
+    summary: 'Every kind of next step is a tap away, with your starred ones first.',
+    groups: [
+      { heading: 'Added', items: [
+        "Every kind of next step, with your favourites first. How did it go now shows your starred kinds of next step up top, and Show all opens the full list. Tap the star on any one to keep it up top, or tap again to take it off. Your stars are your own, so nobody else's list changes.",
+      ] },
+    ],
+  },
+  {
     version: '0.63.1',
     date: '2026-12-11',
     summary: "A doctor's name shows once on an appointment.",

@@ -6,6 +6,12 @@ in the sidebar, which links on to the exact commit each build came from, so the
 record of updates stays traceable to source. Versions follow
 [semantic versioning](https://semver.org).
 
+## [0.64.0] - 2026-12-11
+
+### Added
+
+- **Every kind of next step, with your favourites first.** How did it go now shows your starred kinds of next step up top, and Show all opens the full list. Tap the star on any one to keep it up top, or tap again to take it off. Your stars are your own, so nobody else's list changes.
+
 ## [0.63.1] - 2026-12-11
 
 ### Fixed
