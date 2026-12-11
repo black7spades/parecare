@@ -1,4 +1,5 @@
 import type { Knex } from 'knex';
+import { guessCondition } from './conditionFiling';
 import { z } from 'zod';
 import { contactSummaries, mainContact, resolveContactInput } from './professionals';
 import { ownerZone } from './tasks';
@@ -165,6 +166,16 @@ export async function saveResult(
       orderedBy: ((cols['ordered_by_provider_id'] ?? before?.['ordered_by_provider_id']) as string | null) ?? null,
       after: ((cols['collected_on'] ?? before?.['collected_on']) as string | null) ?? null,
     });
+  }
+
+  // Not said which illness, on a new result: the test visit's illness, else
+  // the one it most likely belongs to. Shown where it is filed, to change.
+  if (!before && input.medical_condition_id === undefined) {
+    const fromVisit = testAppt
+      ? ((await conn('appointments').where({ id: testAppt }).first('medical_condition_id')) as { medical_condition_id: string | null } | undefined)?.medical_condition_id ?? null
+      : null;
+    cols['medical_condition_id'] =
+      fromVisit ?? (await guessCondition(conn, profileId, { text: `${input.test_name ?? ''} ${input.summary ?? ''}`, on: (cols['collected_on'] as string | null) ?? null }));
   }
 
   let id: string;

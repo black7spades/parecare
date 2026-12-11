@@ -4,6 +4,7 @@ import { format } from '../lib/dateFormat';
 import { api } from '../api/client';
 import { Button } from './ui/Button';
 import { Input, Textarea } from './ui/Input';
+import { IllnessChoice, illnessFrom, illnessPayload, unsetIllness, type IllnessChoiceValue } from './IllnessChoice';
 import { Modal } from './ui/Modal';
 import { ContactPicker, contactProblem, pickedFrom, type PickedContact } from './ContactPicker';
 import { noticeFiled, refreshContacts } from '../stores/notice';
@@ -88,6 +89,7 @@ export function ResultEditor({
   const [collected, setCollected] = useState(result?.collected_on ?? '');
   const [reported, setReported] = useState(result?.reported_on ?? '');
   const [apptId, setApptId] = useState(result?.appointment_id ?? initialAppointmentId ?? '');
+  const [illness, setIllness] = useState<IllnessChoiceValue>(result ? illnessFrom(result.medical_condition_id) : unsetIllness);
   const [orderedBy, setOrderedBy] = useState<PickedContact>(pickedFrom(result?.ordered_by ?? null));
   const [lab, setLab] = useState<PickedContact>(pickedFrom(result?.lab ?? null));
   const [summary, setSummary] = useState(result?.summary ?? '');
@@ -128,6 +130,7 @@ export function ResultEditor({
         ...(collected || result?.collected_on ? { collected_on: collected || null } : {}),
         reported_on: reported || null,
         appointment_id: apptId || null,
+        ...illnessPayload(illness),
         summary: summary.trim() || null,
         doctor_view: view || null,
         ...contactField('ordered_by', orderedBy, result?.ordered_by),
@@ -153,7 +156,7 @@ export function ResultEditor({
     onSuccess: (res) => {
       noticeFiled(profileId, res.filed);
       refreshContacts(queryClient);
-      for (const key of [['test-results', profileId], ['appointments', profileId], ['tasks', profileId]]) {
+      for (const key of [['test-results', profileId], ['appointments', profileId], ['tasks', profileId], ['conditions', profileId], ['overview-summaries', profileId]]) {
         void queryClient.invalidateQueries({ queryKey: key });
       }
       onSaved?.(res.result);
@@ -210,6 +213,16 @@ export function ResultEditor({
           <ContactPicker id="result-lab" label="Lab" profileId={profileId} value={lab} onChange={setLab} kind="organisation" placeholder="e.g. Melbourne Pathology" defaultType="Pathology" />
         </div>
         <Textarea id="result-summary" label="What it showed" rows={2} value={summary} onChange={(e) => setSummary(e.target.value)} placeholder="e.g. Iron a little low, everything else normal" />
+        <IllnessChoice
+          profileId={profileId}
+          idPrefix="result-illness"
+          legend="What was it for"
+          value={illness}
+          onChange={setIllness}
+          contextText={`${testName} ${summary}`}
+          onDay={collected || null}
+          allowNew={false}
+        />
         <div className="grid gap-3 sm:grid-cols-2">
           <div>
             <label htmlFor="result-view" className="block text-sm font-medium text-ink mb-1">What the doctor said</label>

@@ -235,10 +235,17 @@ export const ASSISTANT_COMMANDS: AssistantCommand[] = [
       `Record this hospital stay with record_hospital_stay, or with record_discharge when they have come home (see the GP within the days given, otherwise 7): ${a}`,
   },
   {
+    name: 'ed',
+    hint: 'when, where and what it was for',
+    description: 'Record a trip to the emergency department, e.g. /ed Box Hill emergency on Tuesday, home the same day, for the dizzy spells',
+    expand: (a) =>
+      `Record this emergency department visit with record_hospital_stay and visit_kind emergency, with discharged_on the day they came home. File it under the illness it was for with for_condition, or, when it was something new, add it with new_condition and say whether it was treated with nothing more needed or more to do: ${a}`,
+  },
+  {
     name: 'result',
     hint: 'the test and what it showed',
     description: 'Record a test result, e.g. /result blood test on Monday, HbA1c 6.8 % (normal 4 to 6), ordered by Dr Raman',
-    expand: (a) => `Record this test result with record_result, one value per measure with its unit and normal range: ${a}`,
+    expand: (a) => `Record this test result with record_result, one value per measure with its unit and normal range, under the illness it was for when known: ${a}`,
   },
   {
     name: 'funding',

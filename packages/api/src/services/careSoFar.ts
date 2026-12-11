@@ -9,8 +9,10 @@ import { db } from '../config/database';
  * Built fresh from the record on read, like the Get ready pack and the
  * catch-up. Nothing new is stored. Appointments, results, tasks and the
  * tracking log count when they are tied to the illness; a visit's next steps
- * count through the visit. Hospital stays have no illness of their own yet,
- * so any stay since the illness began counts for it.
+ * count through the visit. A hospital or emergency visit counts for the
+ * illness it was filed under; one filed under nothing counts for every
+ * illness that had begun by then. An illness that is part of another (the
+ * broken wrist from a fall caused by dizzy spells) adds its care to that one.
  */
 
 type Day = string;
@@ -48,6 +50,10 @@ export interface CareTest {
 
 export interface CareStay {
   id: string;
+  /** emergency, admitted, or null when nobody said. */
+  visit_kind: 'emergency' | 'admitted' | null;
+  /** Filed under an illness, rather than counted by date. */
+  filed: boolean;
   hospital: string | null;
   admitted_on: Day;
   discharged_on: Day | null;
@@ -80,6 +86,7 @@ export interface CareCondition {
   care_profile_id: string;
   started_on?: Date | string | null;
   created_at?: Date | string | null;
+  resolved_on?: Date | string | null;
 }
 
 const LOG_LIMIT = 5;
@@ -98,7 +105,13 @@ function startDay(c: CareCondition): Day | null {
 export async function buildCareSoFar(conditions: CareCondition[]): Promise<Map<string, CareSoFar>> {
   const out = new Map<string, CareSoFar>();
   if (conditions.length === 0) return out;
-  const ids = conditions.map((c) => c.id);
+  const ownIds = conditions.map((c) => c.id);
+  // Illnesses that are part of one of these: their care counts here too.
+  const children = (await db('medical_conditions')
+    .whereIn('related_condition_id', ownIds)
+    .select('id', 'related_condition_id')) as Array<{ id: string; related_condition_id: string }>;
+  const parentOf = new Map(children.map((c) => [c.id, c.related_condition_id]));
+  const ids = [...new Set([...ownIds, ...children.map((c) => c.id)])];
   const profileIds = [...new Set(conditions.map((c) => c.care_profile_id))];
   for (const c of conditions) {
     out.set(c.id, {
@@ -114,6 +127,17 @@ export async function buildCareSoFar(conditions: CareCondition[]): Promise<Map<s
     });
   }
   const now = Date.now();
+  /** The illnesses a record filed under this id counts for: itself, and the one it is part of. */
+  const targets = (cid: string | null | undefined): CareSoFar[] => {
+    if (!cid) return [];
+    const list: CareSoFar[] = [];
+    const own = out.get(cid);
+    if (own) list.push(own);
+    const parent = parentOf.get(cid);
+    const viaParent = parent ? out.get(parent) : undefined;
+    if (viaParent) list.push(viaParent);
+    return list;
+  };
 
   const [appointments, results, stays, logs] = await Promise.all([
     db('appointments as ap')
@@ -133,7 +157,7 @@ export async function buildCareSoFar(conditions: CareCondition[]): Promise<Map<s
       .leftJoin('providers as p', 'p.id', 'h.hospital_provider_id')
       .whereIn('h.care_profile_id', profileIds)
       .orderBy('h.admitted_on', 'asc')
-      .select('h.id', 'h.care_profile_id', 'p.name as hospital', 'h.admitted_on', 'h.discharged_on', 'h.ward', 'h.reason', 'h.updated_at'),
+      .select('h.id', 'h.care_profile_id', 'h.medical_condition_id', 'h.visit_kind', 'p.name as hospital', 'h.admitted_on', 'h.discharged_on', 'h.ward', 'h.reason', 'h.updated_at'),
     db('condition_log_entries')
       .whereIn('medical_condition_id', ids)
       .orderBy('occurred_at', 'desc')
@@ -160,14 +184,11 @@ export async function buildCareSoFar(conditions: CareCondition[]): Promise<Map<s
   // A task an appointment already carries out shows as that appointment.
   const carried = new Set(appointments.map((a) => a.from_reminder_id as string | null).filter(Boolean) as string[]);
   const bump = (cid: string, at: Date | string | null | undefined) => {
-    const care = out.get(cid);
-    if (care) care.changed_at = later(care.changed_at, iso(at));
+    for (const care of targets(cid)) care.changed_at = later(care.changed_at, iso(at));
   };
 
-  for (const a of appointments) {
-    const care = out.get(a.medical_condition_id as string);
-    if (!care) continue;
-    bump(care.condition_id, a.updated_at);
+  for (const a of appointments) for (const care of targets(a.medical_condition_id as string)) {
+    care.changed_at = later(care.changed_at, iso(a.updated_at));
     const visit: CareVisit = {
       id: a.id,
       title: a.title,
@@ -200,7 +221,7 @@ export async function buildCareSoFar(conditions: CareCondition[]): Promise<Map<s
     if (!cid) continue;
     bump(cid, later(iso(t.created_at), iso(t.completed_at)));
     if (t.completed || carried.has(t.id)) continue;
-    out.get(cid)?.waits.push({
+    for (const care of targets(cid)) care.waits.push({
       source: 'task',
       id: t.id,
       title: t.title,
@@ -212,10 +233,8 @@ export async function buildCareSoFar(conditions: CareCondition[]): Promise<Map<s
     });
   }
 
-  for (const r of results) {
-    const care = out.get(r.medical_condition_id as string);
-    if (!care) continue;
-    bump(care.condition_id, r.updated_at);
+  for (const r of results) for (const care of targets(r.medical_condition_id as string)) {
+    care.changed_at = later(care.changed_at, iso(r.updated_at));
     care.tests.push({
       id: r.id,
       test_name: r.test_name,
@@ -226,28 +245,43 @@ export async function buildCareSoFar(conditions: CareCondition[]): Promise<Map<s
     });
   }
 
+  const stayFor = (care: CareSoFar, s: (typeof stays)[number], filed: boolean) => {
+    const left = dayOf(s.discharged_on);
+    care.stays.push({
+      id: s.id,
+      visit_kind: s.visit_kind ?? null,
+      filed,
+      hospital: s.hospital ?? null,
+      admitted_on: dayOf(s.admitted_on)!,
+      discharged_on: left,
+      ward: s.ward ?? null,
+      reason: s.reason ?? null,
+    });
+    care.changed_at = later(care.changed_at, iso(s.updated_at));
+    // In hospital counts as seen: today while still there, else the day home.
+    const seen = left ? iso(`${left}T12:00:00Z`) : new Date(now).toISOString();
+    care.last_seen_at = later(care.last_seen_at, seen);
+  };
+  for (const s of stays) {
+    if (!s.medical_condition_id) continue;
+    for (const care of targets(s.medical_condition_id as string)) stayFor(care, s, true);
+  }
   for (const c of conditions) {
     const care = out.get(c.id)!;
     const from = startDay(c);
     for (const s of stays) {
-      if (s.care_profile_id !== c.care_profile_id) continue;
+      // Filed under nothing: it counts for each illness that had begun by then.
+      if (s.medical_condition_id || s.care_profile_id !== c.care_profile_id) continue;
       const left = dayOf(s.discharged_on);
       // Still in, or came home on or after the day the illness began.
       if (from && left && left < from) continue;
-      care.stays.push({
-        id: s.id,
-        hospital: s.hospital ?? null,
-        admitted_on: dayOf(s.admitted_on)!,
-        discharged_on: left,
-        ward: s.ward ?? null,
-        reason: s.reason ?? null,
-      });
-      bump(c.id, s.updated_at);
-      // In hospital counts as seen: today while still there, else the day home.
-      const seen = left ? iso(`${left}T12:00:00Z`) : new Date(now).toISOString();
-      care.last_seen_at = later(care.last_seen_at, seen);
+      // Went in after the illness was over: not part of it.
+      const over = dayOf(c.resolved_on ?? null);
+      if (over && dayOf(s.admitted_on)! > over) continue;
+      stayFor(care, s, false);
     }
   }
+  for (const care of out.values()) care.stays.sort((a, b) => a.admitted_on.localeCompare(b.admitted_on));
 
   for (const l of logs) {
     const care = out.get(l.medical_condition_id as string);
@@ -298,7 +332,7 @@ export function careSoFarLines(care: CareSoFar | undefined): string[] {
     for (const s of care.stays) {
       const sameDay = s.discharged_on && s.discharged_on === s.admitted_on;
       lines.push(
-        `    - ${s.hospital ?? 'hospital'}${s.ward ? `, ${s.ward}` : ''}, in ${s.admitted_on}, ${s.discharged_on ? (sameDay ? 'home the same day' : `home ${s.discharged_on}`) : 'still there'}${s.reason ? `. Reason: ${s.reason.slice(0, 160)}` : ''}`
+        `    - ${s.visit_kind === 'emergency' ? 'emergency department' : s.visit_kind === 'admitted' ? 'admitted' : 'hospital'}${s.hospital ? ` at ${s.hospital}` : ''}${s.ward ? `, ${s.ward}` : ''}${s.filed ? '' : ' (not filed under an illness)'}, in ${s.admitted_on}, ${s.discharged_on ? (sameDay ? 'home the same day' : `home ${s.discharged_on}`) : 'still there'}${s.reason ? `. Reason: ${s.reason.slice(0, 160)}` : ''}`
       );
     }
   }

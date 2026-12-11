@@ -6,6 +6,7 @@ import { keepTask } from './keptTasks';
 import { addDays } from './documentDates';
 import { todayFor } from './medicationChanges';
 import { dayText } from '../lib/dayText';
+import { conditionChoiceShape, guessCondition, resolveConditionChoice } from './conditionFiling';
 
 type Conn = Knex | Knex.Transaction;
 
@@ -34,6 +35,10 @@ export const stayInputSchema = z.object({
   treating_phone: text(50),
   reason: text(4000),
   follow_up_days: z.number().int().min(0).max(365).optional().nullable(),
+  /** The emergency department, or admitted to a ward. */
+  visit_kind: z.enum(['emergency', 'admitted']).optional().nullable(),
+  // The illness it was for: one on file, a new one, or none. Left out, it is worked out.
+  ...conditionChoiceShape,
 });
 export type StayInput = z.infer<typeof stayInputSchema>;
 
@@ -63,6 +68,8 @@ export interface StayRow {
   discharge_document_id: string | null;
   follow_up_task_id: string | null;
   plan_review_task_id: string | null;
+  medical_condition_id: string | null;
+  visit_kind: 'emergency' | 'admitted' | null;
   created_at: Date;
 }
 
@@ -91,6 +98,11 @@ export async function staysOut(conn: Conn, profileId: string, rows: StayRow[]) {
     ? ((await conn('reminders').whereIn('id', taskIds).select('id', 'title', 'next_due_at', 'all_day', 'completed')) as Array<Record<string, unknown> & { id: string }>)
     : [];
   const taskById = new Map(tasks.map((t) => [t.id, t]));
+  const conditionIds = rows.map((r) => r.medical_condition_id).filter((v): v is string => !!v);
+  const conditions = conditionIds.length
+    ? ((await conn('medical_conditions').whereIn('id', conditionIds).select('id', 'name', 'status', 'resolved_on')) as Array<{ id: string; name: string; status: string | null; resolved_on: string | null }>)
+    : [];
+  const conditionById = new Map(conditions.map((c) => [c.id, { id: c.id, name: c.name, resolved: c.status === 'resolved' || !!c.resolved_on }]));
   const docById = new Map(docs.map((d) => [d.id, d]));
   return rows.map((r) => ({
     ...r,
@@ -99,6 +111,7 @@ export async function staysOut(conn: Conn, profileId: string, rows: StayRow[]) {
     discharge_document: r.discharge_document_id ? docById.get(r.discharge_document_id) ?? null : null,
     follow_up_task: r.follow_up_task_id ? taskById.get(r.follow_up_task_id) ?? null : null,
     plan_review_task: r.plan_review_task_id ? taskById.get(r.plan_review_task_id) ?? null : null,
+    condition: r.medical_condition_id ? conditionById.get(r.medical_condition_id) ?? null : null,
   }));
 }
 
@@ -134,6 +147,7 @@ function stayColumns(input: Partial<StayInput>): Record<string, unknown> {
   if (input.ward !== undefined) out['ward'] = clean(input.ward);
   if (input.treating_team !== undefined) out['treating_team'] = clean(input.treating_team);
   if (input.reason !== undefined) out['reason'] = clean(input.reason);
+  if (input.visit_kind !== undefined) out['visit_kind'] = input.visit_kind ?? null;
   return out;
 }
 
@@ -157,10 +171,20 @@ export async function createStay(
   const filed: Array<{ id: string; name: string }> = [];
   const hospitalId = await contactColumn(conn, profileId, { id: input.hospital_provider_id, name: input.hospital_name, type: 'Hospital', phone: input.hospital_phone }, 'Hospital', 'organisation', filed);
   const treatingId = await contactColumn(conn, profileId, { id: input.treating_provider_id, name: input.treating_name, type: input.treating_type, phone: input.treating_phone }, 'Doctor', 'person', filed);
+  // The illness it was for: as chosen, or worked out from why they went in.
+  const chosen = await resolveConditionChoice(conn, {
+    profileId,
+    actorId: opts.actorId,
+    choice: input,
+    startedOn: input.admitted_on,
+    endedOn: input.discharged_on ?? null,
+  });
+  const conditionId = chosen !== undefined ? chosen : await guessCondition(conn, profileId, { text: [input.reason, input.ward, input.treating_team].filter(Boolean).join(' '), on: input.admitted_on });
   const [row] = await conn('hospital_stays')
     .insert({
       care_profile_id: profileId,
       ...stayColumns(input),
+      medical_condition_id: conditionId,
       hospital_provider_id: hospitalId ?? null,
       treating_provider_id: treatingId ?? null,
       created_by_account_id: opts.actorId,
@@ -192,6 +216,18 @@ export async function updateStay(
   if (hospitalId !== undefined) update['hospital_provider_id'] = hospitalId;
   const treatingId = await contactColumn(conn, profileId, { id: input.treating_provider_id, name: input.treating_name, type: input.treating_type, phone: input.treating_phone }, 'Doctor', 'person', filed);
   if (treatingId !== undefined) update['treating_provider_id'] = treatingId;
+  const chosen = await resolveConditionChoice(conn, {
+    profileId,
+    actorId: opts.actorId,
+    choice: input,
+    startedOn: (update['admitted_on'] as string | undefined) ?? before.admitted_on,
+    endedOn: input.discharged_on ?? before.discharged_on,
+  });
+  if (chosen !== undefined) {
+    update['medical_condition_id'] = chosen;
+    // The GP follow-up belongs to the same illness as the stay.
+    if (before.follow_up_task_id) await conn('reminders').where({ id: before.follow_up_task_id, completed: false }).update({ medical_condition_id: chosen });
+  }
   const admitted = (update['admitted_on'] as string | undefined) ?? before.admitted_on;
   if (before.discharged_on && before.discharged_on < admitted && input.discharged_on === undefined) {
     throw new StayProblem('Went in on is after Left hospital on. Check the two dates.');
@@ -242,16 +278,22 @@ export async function dischargeStay(
   const gp = input.follow_up_with_provider_id
     ? { id: input.follow_up_with_provider_id, name: ((await conn('providers').where({ id: input.follow_up_with_provider_id }).first('name')) as { name: string } | undefined)?.name ?? 'the GP' }
     : await mainContact(conn, profileId, 'gp');
+  // Filed under an illness already marked treated with nothing more needed:
+  // no follow-up visit or plan review to chase.
+  const settled = stay.medical_condition_id
+    ? Boolean(await conn('medical_conditions').where({ id: stay.medical_condition_id }).where('status', 'resolved').first('id'))
+    : false;
   const followUp = await keepTask(conn, {
     profileId,
     actorId: opts.actorId,
     taskId: stay.follow_up_task_id,
     timeZone: opts.timeZone,
-    want: {
+    want: settled ? null : {
       title: `See ${gp?.name ?? 'the GP'} within ${days} ${days === 1 ? 'day' : 'days'} of leaving hospital`,
       due_on: addDays(input.discharged_on, days),
       provider_id: gp?.id ?? null,
       kind_key: 'follow_up',
+      links: { medical_condition_id: stay.medical_condition_id ?? null },
     },
   });
   const planReview = await keepTask(conn, {
@@ -259,7 +301,7 @@ export async function dischargeStay(
     actorId: opts.actorId,
     taskId: stay.plan_review_task_id,
     timeZone: opts.timeZone,
-    want: { title: 'Look over the care plan after the hospital stay', due_on: addDays(input.discharged_on, 7) },
+    want: settled ? null : { title: 'Look over the care plan after the hospital stay', due_on: addDays(input.discharged_on, 7) },
   });
   await conn('hospital_stays').where({ id: stay.id }).update({
     discharged_on: input.discharged_on,

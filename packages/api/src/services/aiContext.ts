@@ -1,5 +1,7 @@
 import { buildPrepPack, prepPackText } from './appointmentPrep';
 import { db } from '../config/database';
+import { buildCareSoFar, careSoFarLines } from './careSoFar';
+import { isCurrentHealthCondition } from './healthAlerts';
 import { emergencyContactLines } from './emergencyContacts';
 import { dateInZone, formatInZone } from '../lib/timezone';
 import { repeatChoice, repeatLabel } from '../lib/repeat';
@@ -211,6 +213,24 @@ export async function buildProfileContext(
     sections.push(
       `## Medical conditions\n` + conditions.map((c) => `- ${c.name}${c.notes ? `: ${c.notes}` : ''}`).join('\n')
     );
+  }
+
+  // What is already being done about each current illness, so Pare never
+  // tells someone to see the GP when they have been, or are booked in.
+  const current = conditions.filter((c) => isCurrentHealthCondition(c));
+  if (current.length > 0) {
+    const care = await buildCareSoFar(current);
+    const blocks = current
+      .map((c) => {
+        const lines = careSoFarLines(care.get(c.id as string));
+        return lines.length ? `- ${c.name}\n${lines.join('\n')}` : null;
+      })
+      .filter(Boolean);
+    if (blocks.length) {
+      sections.push(
+        `## Care so far for current illnesses\nAlready done, booked or being arranged. Anything listed as open is in hand: offer help chasing it, never tell them to start it, and never suggest seeing a GP or specialist as if nothing has happened.\n${blocks.join('\n')}`
+      );
+    }
   }
 
   // What each neurotype actually looks like for this person: the recorded

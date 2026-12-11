@@ -21,14 +21,23 @@ export interface Release {
 export const RELEASES: Release[] = [
   {
     version: '0.68.0',
-    date: '2026-12-11',
-    summary: 'Pare and health alerts now know about the visits, tests and bookings already underway.',
+    date: '2026-12-12',
+    summary: 'Current health now knows about the visits, tests, emergency visits and bookings already underway, and Pare stops telling you to do what you are already doing.',
     groups: [
+      { heading: 'Added', items: [
+        'Care so far on each illness. Every illness in Current health now has a line of what has been done, such as "4 visits · next visit 16 Dec · 3 tests, 1 result to come · emergency visit 2 Dec", and a Being arranged list of what is still waiting, such as a specialist not booked yet, with Book it or Open task beside each one.',
+        'Emergency visits know what they were for. Recording a hospital stay now asks where it was, the emergency department or admitted to a ward, and what it was for. Choose an illness on file, or Something new: name it, say whether it was treated with nothing more needed or there is more to do, and, if it came from an illness already on file, which one. The leaving day can be filled in straight away, so a same-day emergency visit is one form. A visit marked treated with nothing more needed does not add a GP follow-up task.',
+        'Tests and hospital visits under the illness. Opening Track this on an illness now shows its tests with what the doctor said, and its hospital and emergency visits, beside its appointments and documents.',
+        'One illness can be part of another. A broken wrist from a fall caused by dizzy spells can be part of the dizzy spells, and its visits count toward both. Set or change it with Part of when editing a condition, and see it in the conditions list and in reports.',
+        'Ask Pare about an emergency visit. "Hey Pare, she was in the emergency department on Tuesday for the dizzy spells" files it under that illness, or type /ed.',
+      ] },
       { heading: 'Changed', items: [
-        'Pare knows what is already being done. The Pare summary on Current health now reads the visits, tests, hospital and emergency visits and bookings for each illness. It says what has happened and what is being waited on, such as "three GP visits since 20 November, and the neurologist is not booked yet", instead of telling you to see your GP again.',
+        'Pare knows what is already being done. The Pare summary on Current health, and Pare in chat, now read the visits, tests, hospital and emergency visits and bookings for each illness. They say what has happened and what is being waited on instead of telling you to see your GP again.',
         'The summary keeps up. When a visit, result, booking or symptom reading is added, the Pare summary rewrites itself the next time you open the page. A summary you wrote yourself is kept, with a note when something newer is on file.',
         'Fewer GP reminders while care is moving. A health alert stays quiet for 14 days after a visit or hospital stay for that illness, or while a visit is booked. It comes back straight away if the symptoms get worse than they were at that visit.',
         'Alerts name what you are waiting on. When a specialist or other booking is still being arranged, the health alert names it and offers help chasing it, instead of suggesting the GP.',
+        'New records find their illness. A new appointment, test result or hospital stay is filed under the likeliest illness going on now, and the form says so. Choose another if it is wrong. A test result also has its own What was it for choice, and the GP follow-up after a hospital stay belongs to the same illness as the stay.',
+        'Where and What for on hospital stays. The hospital stays list in Where they live has two new columns, both sortable.',
       ] },
     ],
   },

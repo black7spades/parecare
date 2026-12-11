@@ -8,6 +8,7 @@ import { Input } from '../../../components/ui/Input';
 import { PencilIcon, TrashIcon } from '../../../components/ui/icons';
 import { CONTACT_LINK } from '../../../components/ContactStrip';
 import { UploadDocumentModal } from './DocumentsPage';
+import { StaysForThis, TestsForThis } from '../../../components/CareSoFar';
 import {
   CONDITION_LOG_TYPES,
   conditionLogTypeLabel,
@@ -176,7 +177,8 @@ function LogRow({
 
 /**
  * Everything that came out of this condition, in one place: its own log, the
- * appointments booked for it, and the therapies being done for it.
+ * appointments booked for it, the tests and hospital visits for it, and the
+ * therapies being done for it.
  */
 export function ConditionTracking({
   profileId,
@@ -274,6 +276,10 @@ export function ConditionTracking({
           </ol>
         )}
       </div>
+
+      <TestsForThis profileId={profileId} care={condition.care} />
+
+      <StaysForThis profileId={profileId} care={condition.care} />
 
       <div className="border-t border-border pt-3">
         <h4 className="text-xs font-semibold text-ink uppercase tracking-wide mb-2">

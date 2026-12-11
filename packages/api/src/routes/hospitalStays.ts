@@ -1,3 +1,4 @@
+import { ConditionChoiceProblem } from '../services/conditionFiling';
 import { Router, type Response } from 'express';
 import { db } from '../config/database';
 import { requireAuth } from '../middleware/auth';
@@ -28,7 +29,7 @@ const profileIdOf = (req: { params: unknown }) => String((req.params as Record<s
 const tz = (req: { headers: Record<string, unknown> }) => (req.headers['x-time-zone'] as string) || null;
 
 function sendProblem(res: Response, err: unknown): boolean {
-  if (err instanceof StayProblem || err instanceof TaskProblem) {
+  if (err instanceof StayProblem || err instanceof TaskProblem || err instanceof ConditionChoiceProblem) {
     res.status(400).json({ error: err.message, code: 'VALIDATION_ERROR' });
     return true;
   }

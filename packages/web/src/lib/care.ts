@@ -1173,6 +1173,64 @@ export interface MedicalCondition {
   log_entries?: ConditionLogEntry[];
   appointments?: ConditionAppointment[];
   documents?: ConditionDocument[];
+  /** Everything being done about it: visits, tests, hospital and what is being arranged. */
+  care?: CareSoFar | null;
+  /** Another illness this one is part of. */
+  related_condition_id?: string | null;
+  related_condition?: { id: string; name: string } | null;
+}
+
+/** Care so far for one illness, built by the server from the record. */
+export interface CareSoFar {
+  condition_id: string;
+  visits_done: CareVisit[];
+  visits_ahead: CareVisit[];
+  waits: CareWait[];
+  tests: CareTest[];
+  stays: CareStay[];
+  log: Array<{ occurred_at: string; title: string | null; body: string }>;
+  last_seen_at: string | null;
+  changed_at: string | null;
+}
+
+export interface CareVisit {
+  id: string;
+  title: string;
+  appointment_type: string;
+  starts_at: string | null;
+  provider_name: string | null;
+  outcome: string | null;
+}
+
+export interface CareWait {
+  source: 'task' | 'appointment';
+  id: string;
+  title: string;
+  kind: string | null;
+  kind_key: string | null;
+  provider_name: string | null;
+  since: string;
+  due_at: string | null;
+}
+
+export interface CareTest {
+  id: string;
+  test_name: string;
+  collected_on: string | null;
+  reported_on: string | null;
+  doctor_view: 'normal' | 'follow_up' | 'not_seen' | null;
+  summary: string | null;
+}
+
+export interface CareStay {
+  id: string;
+  visit_kind: 'emergency' | 'admitted' | null;
+  filed: boolean;
+  hospital: string | null;
+  admitted_on: string;
+  discharged_on: string | null;
+  ward: string | null;
+  reason: string | null;
 }
 
 /** A standard diagnosis code on a condition: the system and the code. */

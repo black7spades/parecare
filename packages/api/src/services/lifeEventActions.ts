@@ -12,6 +12,7 @@ import { formatInZone } from '../lib/timezone';
 import type { Knex } from 'knex';
 import type { Account } from '../types';
 import { dayText } from '../lib/dayText';
+import { ConditionChoiceProblem, NEW_CONDITION_OUTCOMES, conditionByName } from './conditionFiling';
 
 /**
  * What Pare can record about life events, through the same services the
@@ -31,6 +32,21 @@ export const recordHospitalStaySchema = z.object({
   ward: opt(120),
   treating_team: opt(255),
   reason: opt(4000),
+  // emergency (the emergency department) or admitted (to a ward).
+  visit_kind: z.enum(['emergency', 'admitted']).optional().nullable(),
+  // The illness on file it was for, by name. Left out with no new_condition: worked out.
+  for_condition: opt(255),
+  // Something new found at the visit, added as its own illness.
+  new_condition: z
+    .object({
+      name: z.string().min(1).max(255),
+      // nothing_more: treated, nothing more needed. more_to_do: treated, more to do.
+      outcome: z.enum(NEW_CONDITION_OUTCOMES),
+      // An illness on file it is part of, by name.
+      part_of: opt(255),
+    })
+    .optional()
+    .nullable(),
 });
 
 export const recordDischargeSchema = z.object({
@@ -66,6 +82,8 @@ export const recordResultSchema = z.object({
   lab: opt(255),
   // The test appointment, by title.
   for_appointment: opt(255),
+  // The illness on file it was for, by name. Left out: the test visit's illness, else worked out.
+  for_condition: opt(255),
   values: z.array(resultValue).max(100).optional().nullable(),
 });
 
@@ -134,6 +152,17 @@ export async function executeLifeEvent(action: LifeEventAction, ctx: Ctx): Promi
     switch (action.type) {
       case 'record_hospital_stay': {
         const hospitalId = await linkedByName(profileId, action.hospital);
+        const notes: string[] = [];
+        let choice: { medical_condition_id?: string | null; new_condition?: { name: string; outcome: (typeof NEW_CONDITION_OUTCOMES)[number]; related_condition_id: string | null } } = {};
+        if (action.new_condition) {
+          const partOf = await conditionByName(db, profileId, action.new_condition.part_of);
+          if (action.new_condition.part_of && !partOf) notes.push(`No illness called "${action.new_condition.part_of}" is on file, so ${action.new_condition.name} stands on its own.`);
+          choice = { new_condition: { name: action.new_condition.name, outcome: action.new_condition.outcome, related_condition_id: partOf } };
+        } else if (action.for_condition?.trim()) {
+          const id = await conditionByName(db, profileId, action.for_condition);
+          if (id) choice = { medical_condition_id: id };
+          else notes.push(`No illness called "${action.for_condition}" is on file.`);
+        }
         const made = await db.transaction((trx) =>
           createStay(trx, {
             profileId,
@@ -147,14 +176,31 @@ export async function executeLifeEvent(action: LifeEventAction, ctx: Ctx): Promi
               ward: action.ward ?? null,
               treating_team: action.treating_team ?? null,
               reason: action.reason ?? null,
+              visit_kind: action.visit_kind ?? null,
+              ...choice,
             },
           })
         );
         await ctx.audit('hospital-stays', `hospital stay at ${action.hospital}`, made.stay.id);
         await ctx.linkSource('hospital-stays', made.stay.id);
+        const filedUnder = made.stay.medical_condition_id
+          ? ((await db('medical_conditions').where({ id: made.stay.medical_condition_id }).first('name', 'status')) as { name: string; status: string | null } | undefined)
+          : undefined;
+        const under = filedUnder
+          ? action.new_condition
+            ? ` Added ${filedUnder.name}${filedUnder.status === 'resolved' ? ' as treated, nothing more needed' : ' to Current health, with more to do'}, and filed the visit under it.`
+            : ` Filed under ${filedUnder.name}.`
+          : '';
+        if (!filedUnder) notes.push('It is not filed under an illness yet: say which one it was for, or add it from Where they live.');
+        const what = action.visit_kind === 'emergency' ? 'emergency visit' : 'stay';
+        const extra = `${under}${notes.length ? ` ${notes.join(' ')}` : ''}${filedLine(made.filed)}`;
         return made.stay.discharged_on
-          ? `Recorded the stay at ${action.hospital} from ${friendly(action.admitted_on)} to ${friendly(made.stay.discharged_on)}, with a GP follow-up task.${filedLine(made.filed)}`
-          : `Recorded that they went into ${action.hospital} on ${friendly(action.admitted_on)}. Medicine reminders are paused until the discharge is recorded.${filedLine(made.filed)}`;
+          ? `Recorded the ${what} at ${action.hospital} ${
+              made.stay.discharged_on === action.admitted_on
+                ? `on ${friendly(action.admitted_on)}`
+                : `from ${friendly(action.admitted_on)} to ${friendly(made.stay.discharged_on)}`
+            }${made.stay.follow_up_task_id ? ', with a GP follow-up task' : ''}.${extra}`
+          : `Recorded that they went into ${action.hospital} on ${friendly(action.admitted_on)}. Medicine reminders are paused until the discharge is recorded.${extra}`;
       }
       case 'record_discharge': {
         let stay = await openStay(db, profileId);
@@ -210,6 +256,7 @@ export async function executeLifeEvent(action: LifeEventAction, ctx: Ctx): Promi
             .first('id')) as { id: string } | undefined;
           appointmentId = row?.id ?? null;
         }
+        const resultCondition = await conditionByName(db, profileId, action.for_condition);
         const orderedId = await linkedByName(profileId, action.ordered_by);
         const labId = await linkedByName(profileId, action.lab);
         const saved = await db.transaction((trx) =>
@@ -224,6 +271,7 @@ export async function executeLifeEvent(action: LifeEventAction, ctx: Ctx): Promi
               summary: action.summary ?? null,
               doctor_view: action.doctor_view ?? null,
               ...(appointmentId ? { appointment_id: appointmentId } : {}),
+              ...(resultCondition ? { medical_condition_id: resultCondition } : {}),
               ...(orderedId ? { ordered_by_provider_id: orderedId } : action.ordered_by?.trim() ? { ordered_by_name: action.ordered_by } : {}),
               ...(labId ? { lab_provider_id: labId } : action.lab?.trim() ? { lab_name: action.lab } : {}),
               values: (action.values ?? []).map((v) => ({ ...v, value_text: v.value_text ?? null, unit: v.unit ?? null })),
@@ -306,7 +354,7 @@ export async function executeLifeEvent(action: LifeEventAction, ctx: Ctx): Promi
       }
     }
   } catch (err) {
-    if (err instanceof StayProblem || err instanceof ResultProblem || err instanceof PlanProblem || err instanceof MoveProblem || err instanceof TaskProblem) {
+    if (err instanceof StayProblem || err instanceof ResultProblem || err instanceof PlanProblem || err instanceof MoveProblem || err instanceof TaskProblem || err instanceof ConditionChoiceProblem) {
       return `That was not saved: ${err.message}`;
     }
     throw err;
