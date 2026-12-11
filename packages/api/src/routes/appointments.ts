@@ -28,6 +28,7 @@ import {
 } from '../services/booking';
 import { createTask, findSameBookingTask, joinTask } from '../services/tasks';
 import { answerQuestions, questionsForAppointments } from '../services/questions';
+import { DecisionProblem, applyDecisions, decisionItemSchema, settleDecisions } from '../services/parkStop';
 import { buildPrepPack } from '../services/appointmentPrep';
 import { refreshReferrals } from '../services/documentDates';
 import { sendShareEmail } from '../services/email';
@@ -107,7 +108,7 @@ export async function nextStepsFor(appointmentIds: string[]) {
     .orderBy('r.created_at', 'asc')
     .leftJoin('providers as p', 'r.provider_id', 'p.id')
     .select(
-      'r.id', 'r.appointment_id', 'r.title', 'r.next_due_at', 'r.completed', 'r.completed_at',
+      'r.id', 'r.appointment_id', 'r.title', 'r.next_due_at', 'r.completed', 'r.completed_at', 'r.completion_reason',
       't.id as type_id', 't.name as type_name', 't.system_key as type_key',
       'r.provider_id', 'p.name as provider_name', 'p.provider_type as provider_type'
     );
@@ -127,6 +128,8 @@ export async function nextStepsFor(appointmentIds: string[]) {
       next_due_at: r.next_due_at,
       completed: r.completed,
       completed_at: r.completed_at,
+      // Parked for now or stopped, rather than done.
+      completion_reason: r.completion_reason ?? null,
       type_id: r.type_id,
       type_name: r.type_name ?? 'Other',
       type_key: r.type_key ?? null,
@@ -194,6 +197,8 @@ const outcomeSchema = z.object({
     .default([]),
   // What they said to each question asked at the visit. Each answer resolves its question.
   answers: z.array(z.object({ question_id: z.string().uuid(), answer: z.string().max(4000) })).max(50).default([]),
+  // Things decided at the visit: parked for now, or stopped.
+  decisions: z.array(decisionItemSchema).max(50).default([]),
   tz: z.string().max(64).optional().nullable(),
 });
 
@@ -368,7 +373,7 @@ appointmentsRouter.put('/:appointmentId/outcome', requireAuth, async (req, res) 
       actorMemberId: req.careAccess?.member?.id ?? null,
       answers: parsed.data.answers,
     });
-    if (appointment.status === 'scheduled' && (parsed.data.outcome?.trim() || parsed.data.next_steps.length > 0 || answered > 0)) {
+    if (appointment.status === 'scheduled' && (parsed.data.outcome?.trim() || parsed.data.next_steps.length > 0 || answered > 0 || parsed.data.decisions.length > 0)) {
       fields['status'] = 'completed';
     }
     await trx('appointments').where({ id: appointment.id }).update(fields);
@@ -392,8 +397,22 @@ appointmentsRouter.put('/:appointmentId/outcome', requireAuth, async (req, res) 
       });
       if ('error' in result) throw Object.assign(new Error(result.error), { status: 400 });
     }
+    if (parsed.data.decisions.length > 0) {
+      await applyDecisions(trx, {
+        profileId,
+        actorId: req.account!.id,
+        accessLevel: req.careAccess?.level,
+        appointmentId: appointment.id,
+        items: parsed.data.decisions,
+        timeZone: tz,
+      });
+    }
     return added;
   }).catch((err: Error & { status?: number }) => {
+    if (err instanceof DecisionProblem) {
+      res.status(err.status).json({ error: `Nothing was saved yet. ${err.message}`, code: err.code });
+      return null;
+    }
     if (err.status === 400) {
       res.status(400).json({ error: err.message, code: 'VALIDATION_ERROR' });
       return null;
@@ -450,6 +469,8 @@ appointmentsRouter.patch('/:appointmentId', requireAuth, async (req, res) => {
       res.status(404).json({ error: 'Appointment not found', code: 'NOT_FOUND' });
       return;
     }
+    // Put back on by hand: a decision to park or stop it is over.
+    if (parsed.data.status && parsed.data.status !== 'cancelled') await settleDecisions(db, profileId, 'appointment', result.appointment.id, req.account!.id);
     res.json({ appointment: await fullAppointment(profileId, result.appointment.id), filed: result.filed, series_move: result.series_move });
   } catch (err) {
     if (err instanceof BookingProblem) {

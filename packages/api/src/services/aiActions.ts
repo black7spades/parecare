@@ -32,6 +32,7 @@ import { addNextSteps } from '../routes/appointments';
 import { APPOINTMENT_TYPES, APPOINTMENT_STATUSES, BookingProblem, bookAppointment, updateAppointment, type AppointmentInput } from './booking';
 import { TaskProblem, createTask, markTaskDone, updateTask, type TaskInput } from './tasks';
 import { findPickablePerson } from './people';
+import { DecisionProblem, applyDecisions, candidatesFor, startAgain } from './parkStop';
 import { REPEAT_CHOICE_VALUES } from '../lib/repeat';
 import { findPhones } from '../lib/phoneText';
 import { createForwards, type ForwardItem } from './noteForwards';
@@ -802,6 +803,28 @@ const completeTaskSchema = z.object({
   completion_note: z.string().max(240).optional().nullable(),
 });
 
+/**
+ * Park something for now, or stop it for good: a next step, an appointment
+ * still to come, a repeating appointment, a treatment or a medicine. A parked
+ * thing can have a day to look at it again, which becomes one task.
+ */
+const parkOrStopSchema = z.object({
+  type: z.literal('park_or_stop'),
+  decision: z.enum(['park', 'stop']),
+  // What it is about, by name: the step, appointment, treatment or medicine.
+  what: z.string().min(1).max(255),
+  look_again_on: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable(),
+  reason: z.string().max(1000).optional().nullable(),
+  // The visit it was decided at, by title, if any.
+  at_appointment: z.string().max(255).optional().nullable(),
+});
+
+/** Start again something that was parked or stopped. */
+const startAgainSchema = z.object({
+  type: z.literal('start_again'),
+  what: z.string().min(1).max(255),
+});
+
 const rescheduleTaskSchema = z.object({
   type: z.literal('reschedule_task'),
   title: z.string().min(1).max(255),
@@ -911,6 +934,8 @@ export const actionSchema = z.discriminatedUnion('type', [
   removeCirclePersonSchema,
   completeTaskSchema,
   rescheduleTaskSchema,
+  parkOrStopSchema,
+  startAgainSchema,
   recordCostSchema,
   recordReadingSchema,
   recordHospitalStaySchema,
@@ -3084,6 +3109,61 @@ async function executeOne(
         return `Done "${task.title}" for this round. It comes round again on ${dateInZone(done.round.next_due_at, timeZone)}.`;
       }
       return `Ticked off "${task.title}".`;
+    }
+    case 'park_or_stop': {
+      const needle = action.what.trim().toLowerCase();
+      const visit = action.at_appointment ? await findAppointmentByTitle(action.at_appointment, profileId) : undefined;
+      const all = await candidatesFor(db, profileId, visit?.id ?? null);
+      const exact = all.filter((c) => c.title.toLowerCase() === needle);
+      const pool = exact.length ? exact : all.filter((c) => c.title.toLowerCase().includes(needle) || needle.includes(c.title.toLowerCase()));
+      // Those tied to the visit win a tie; otherwise more than one match is asked about.
+      const related = pool.filter((c) => c.related);
+      const picked = pool.length === 1 ? pool[0] : related.length === 1 ? related[0] : undefined;
+      if (!picked) {
+        if (pool.length === 0) return `${CLARIFY_MARK} I could not find an open step, appointment, treatment or medicine called "${action.what}". Which one did you mean?`;
+        return `${CLARIFY_MARK} More than one thing matches "${action.what}": ${pool.slice(0, 6).map((c) => `"${c.title}"`).join(', ')}. Which one?`;
+      }
+      if (action.decision === 'park' && !picked.can_park) {
+        return `${CLARIFY_MARK} A medicine can be stopped but not parked. Should I stop ${picked.title}?`;
+      }
+      try {
+        await db.transaction((trx) =>
+          applyDecisions(trx, {
+            profileId,
+            actorId: account.id,
+            accessLevel: access.level,
+            appointmentId: visit?.id ?? null,
+            items: [{ decision: action.decision, record_kind: picked.record_kind, record_id: picked.id, look_again_on: action.look_again_on ?? null, reason: action.reason ?? null }],
+            timeZone,
+          })
+        );
+      } catch (err) {
+        if (err instanceof DecisionProblem) return `No change: ${err.message}`;
+        throw err;
+      }
+      if (action.decision === 'stop') return `Stopped "${picked.title}". Start it again from its record if that changes.`;
+      return action.look_again_on
+        ? `Parked "${picked.title}". A task on ${action.look_again_on} asks whether to start it again, keep it parked or stop it.`
+        : `Parked "${picked.title}" with no date to look again.`;
+    }
+    case 'start_again': {
+      const needle = action.what.trim().toLowerCase();
+      const open = (await db('park_stop_decisions')
+        .where({ care_profile_id: profileId })
+        .whereNull('ended_at')
+        .orderBy('created_at', 'desc')
+        .select('id', 'record_title')) as Array<{ id: string; record_title: string }>;
+      const d =
+        open.find((r) => r.record_title.toLowerCase() === needle) ??
+        open.find((r) => r.record_title.toLowerCase().includes(needle) || needle.includes(r.record_title.toLowerCase()));
+      if (!d) return `${CLARIFY_MARK} Nothing called "${action.what}" is parked or stopped. Which one did you mean?`;
+      try {
+        await db.transaction((trx) => startAgain(trx, { profileId, decisionId: d.id, actorId: account.id, accessLevel: access.level, timeZone }));
+      } catch (err) {
+        if (err instanceof DecisionProblem) return `No change: ${err.message}`;
+        throw err;
+      }
+      return `Started "${d.record_title}" again, as it was before.`;
     }
     case 'reschedule_task': {
       const task = await findOpenTaskByTitle(action.title, profileId);

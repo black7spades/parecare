@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { db } from '../config/database';
 import { requireAuth } from '../middleware/auth';
 import { requireProfileOwner } from '../middleware/permissions';
+import { settleDecisions } from '../services/parkStop';
 import { resolveConditionId } from './medications';
 import { contactSummaries, contactSummary, resolveContactInput } from '../services/professionals';
 
@@ -29,7 +30,8 @@ export const TREATMENT_CATEGORIES = [
   'assistive_device',
   'other',
 ] as const;
-export const TREATMENT_STATUSES = ['active', 'completed', 'discontinued'] as const;
+// paused: parked for now, to look at again later.
+export const TREATMENT_STATUSES = ['active', 'paused', 'completed', 'discontinued'] as const;
 export const METRIC_VALUE_TYPES = ['number', 'text', 'yes_no'] as const;
 export const OBSERVATION_STATUSES = ['completed', 'partial', 'skipped', 'refused'] as const;
 
@@ -241,6 +243,8 @@ treatmentsRouter.patch('/:treatmentId', requireAuth, requireProfileOwner('change
     res.status(404).json({ error: 'Treatment not found', code: 'NOT_FOUND' });
     return;
   }
+  // Switched back on by hand: a parked or stopped decision on it is over.
+  if (fields['active'] === true) await settleDecisions(db, req.params['id']!, 'treatment', (updated as { id: string }).id, req.account!.id);
   res.json({ treatment: await treatmentWithMetrics((updated as { id: string }).id) });
 });
 

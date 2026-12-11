@@ -6,6 +6,20 @@ in the sidebar, which links on to the exact commit each build came from, so the
 record of updates stays traceable to source. Versions follow
 [semantic versioning](https://semver.org).
 
+## [0.65.0] - 2026-12-11
+
+### Added
+
+- **Park something for now.** When a visit ends with "leave it for now", such as an ankle scan nobody needs while the ankle feels fine, choose Park something for now on How did it go. Tick the next steps, appointments or treatments it covers and pick when to look again: in a month, three months, six months, a day of your own, or no date. Parked things leave the to-do list and the calendar. On the day, one task asks whether to start it again, keep it parked or stop it.
+- **Stop something for good.** When a plan ends, such as chemotherapy that is not going ahead, choose Stop something on How did it go and tick every step, appointment, run of repeating appointments, treatment and medicine it covers, all in one save. Add why if it helps whoever looks later.
+- **Start again any time.** Everything parked or stopped at a visit is listed on How did it go with Start again, which puts it back just as it was. An appointment whose day has passed comes back as one to book.
+- **Park or stop a single step.** Each next step on How did it go has Park and Stop beside Done, and so does every open task when it is opened.
+- **Ask Pare to do it.** Say "park the ankle MRI until March" or "we are stopping chemo", or type /park or /stop.
+
+### Changed
+
+- **Tasks show Parked and Stopped.** A parked or stopped task reads as Parked or Stopped instead of Done, and the status filter has both. A treatment can be marked Parked for now.
+
 ## [0.64.0] - 2026-12-11
 
 ### Added

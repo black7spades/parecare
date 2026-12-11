@@ -595,8 +595,9 @@ export async function markTaskDone(
     | { id: string; title: string; next_due_at: Date; rrule: string | null; reminder_type: string | null; checklist_item_id: string | null; last_notified_at: Date | null }
     | undefined;
   if (!t) return null;
-  // "No longer needed" ends a repeating task rather than bringing it round again.
-  const rule = opts.completion_reason === 'no_longer_needed' ? null : ruleFor(t);
+  // "No longer needed", parked and stopped end a repeating task rather than
+  // bringing it round again.
+  const rule = ['no_longer_needed', 'parked', 'stopped'].includes(opts.completion_reason ?? '') ? null : ruleFor(t);
   if (!rule) {
     await conn('reminders').where({ id: t.id }).update({
       completed: true,
@@ -716,6 +717,24 @@ export async function enrichTasks(conn: Conn, profileId: string, rows: TaskListR
     roundsByTask.set(r.reminder_id, list);
   }
 
+  // A task parked or stopped, or a look-again task for something parked: the
+  // standing decision, so the screen can offer Start again, Keep parked or Stop.
+  const decisionRows = (await conn('park_stop_decisions')
+    .where({ care_profile_id: profileId })
+    .whereNull('ended_at')
+    .where((w) => w.where((x) => x.where({ record_kind: 'task' }).whereIn('record_id', ids)).orWhereIn('look_again_task_id', ids))
+    .select('id', 'decision', 'record_kind', 'record_id', 'record_title', 'look_again_on', 'look_again_task_id', 'appointment_id')) as Array<{
+    id: string; decision: string; record_kind: string; record_id: string; record_title: string; look_again_on: string | Date | null; look_again_task_id: string | null; appointment_id: string | null;
+  }>;
+  type DecisionOut = { id: string; decision: string; record_kind: string; title: string; look_again_on: string | null; appointment_id: string | null; this_is: 'record' | 'look_again' };
+  const decisionByTask = new Map<string, DecisionOut>();
+  for (const d of decisionRows) {
+    const day = d.look_again_on == null ? null : d.look_again_on instanceof Date ? d.look_again_on.toISOString().slice(0, 10) : String(d.look_again_on).slice(0, 10);
+    const base = { id: d.id, decision: d.decision, record_kind: d.record_kind, title: d.record_title, look_again_on: day, appointment_id: d.appointment_id };
+    if (d.record_kind === 'task' && ids.includes(d.record_id)) decisionByTask.set(d.record_id, { ...base, this_is: 'record' });
+    if (d.look_again_task_id && ids.includes(d.look_again_task_id)) decisionByTask.set(d.look_again_task_id, { ...base, this_is: 'look_again' });
+  }
+
   type Enriched = TaskListRow & { provider: ContactSummary | null; kind: { id: string; name: string; system_key: string | null; books: boolean } | null; books: boolean; possible_duplicate_of: { id: string; title: string } | null };
   const out = rows.map((r): Enriched => {
     const kind = r['next_step_type_id'] ? kindById.get(r['next_step_type_id'] as string) : undefined;
@@ -738,6 +757,7 @@ export async function enrichTasks(conn: Conn, profileId: string, rows: TaskListR
       merged_into_title: r['merged_into_id'] ? (r['merged_into_title'] as string | undefined) ?? mergedTitles.get(r['merged_into_id'] as string) ?? null : null,
       possible_duplicate_of: null as { id: string; title: string } | null,
       rounds_done: roundsByTask.get(r.id) ?? [],
+      park_stop: decisionByTask.get(r.id) ?? null,
     };
   });
 

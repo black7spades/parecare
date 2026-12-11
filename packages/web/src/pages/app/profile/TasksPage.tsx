@@ -13,7 +13,9 @@ import { useAuthStore } from '../../../stores/auth';
 import { useDataView, type DataSort, type DataFilter } from '../../../components/data/useDataView';
 import { DataToolbar, type ToolbarBulkAction } from '../../../components/data/DataToolbar';
 import { SortableTh } from '../../../components/data/SortableTh';
-import { SENTIMENTS, COMPLETION_REASONS, sentimentEmoji, type CareProfile, type Task } from '../../../lib/care';
+import { SENTIMENTS, COMPLETION_REASONS, completionReasonLabel, sentimentEmoji, type CareProfile, type Task, type TaskParkStop } from '../../../lib/care';
+import { ParkStopModal } from '../../../components/ParkStop';
+import { lookAgainWords, parkStopApi, useParkStopRefresh, type ParkOrStop } from '../../../lib/parkStop';
 import { RecordPanel, type RecordAction } from '../../../components/record/RecordPanel';
 import { RECORD_ROW_CLASS, useRecordPanel } from '../../../components/record/useRecordPanel';
 import { useHiddenIds, useUndoStore } from '../../../stores/undo';
@@ -48,8 +50,18 @@ const dueText = (t: Task, long = false): string =>
     ? `${format(new Date(t.next_due_at), long ? 'EEEE d MMMM yyyy' : 'EEE d MMM')}, any time`
     : format(new Date(t.next_due_at), long ? 'EEEE d MMMM yyyy, HH:mm' : 'd MMM yyyy, HH:mm');
 const repeatOf = (t: Task) => t.repeat ?? t.reminder_type ?? 'once';
-/** Overdue first, then open, then done. */
-const statusRank = (t: Task): number => (t.completed ? 2 : isOverdue(t) ? 0 : 1);
+/** Parked or Stopped, for a task put aside rather than done. */
+const asideWord = (t: Task): 'Parked' | 'Stopped' | null =>
+  !t.completed ? null : t.completion_reason === 'parked' ? 'Parked' : t.completion_reason === 'stopped' ? 'Stopped' : null;
+/** "Parked until 11 Mar 2027", "Parked" or "Stopped". */
+const asideText = (t: Task): string | null => {
+  const word = asideWord(t);
+  if (!word) return null;
+  const day = word === 'Parked' && t.park_stop?.this_is === 'record' ? lookAgainWords(t.park_stop.look_again_on) : null;
+  return day ? `${word} until ${day}` : word;
+};
+/** Overdue first, then open, then parked, then done or stopped. */
+const statusRank = (t: Task): number => (asideWord(t) === 'Parked' ? 2 : t.completed ? 3 : isOverdue(t) ? 0 : 1);
 const dueValue = (t: Task): number => new Date(t.next_due_at).getTime();
 const doneValue = (t: Task): number => (t.completed_at ? new Date(t.completed_at).getTime() : 0);
 const byTitle = (a: Task, b: Task) => a.title.localeCompare(b.title);
@@ -299,6 +311,24 @@ export function TasksPage() {
     },
   });
 
+  // Parking and stopping: put a task aside for now or for good, and start it again.
+  const parkStopRefresh = useParkStopRefresh(profile.id);
+  const [deciding, setDeciding] = useState<{ mode: ParkOrStop; task: Task } | null>(null);
+  const [keeping, setKeeping] = useState<TaskParkStop | null>(null);
+  const [parkNote, setParkNote] = useState('');
+  const [parkError, setParkError] = useState('');
+  const decide = useMutation({
+    mutationFn: ({ id, how }: { id: string; how: 'start' | 'stop' }) =>
+      how === 'start' ? parkStopApi.startAgain(profile.id, id) : parkStopApi.stop(profile.id, id),
+    onSuccess: (res, v) => {
+      setParkError('');
+      setParkNote(v.how === 'start' ? `${res.title} has started again, just as it was.` : `${res.title} is stopped.`);
+      invalidate();
+      parkStopRefresh();
+    },
+    onError: (err) => setParkError(err instanceof Error && err.message ? err.message : 'That did not save. Check your connection and try again.'),
+  });
+
   const claimMutation = useMutation({
     mutationFn: (id: string) => api.post(`/care-profiles/${profile.id}/reminders/${id}/claim`),
     onSuccess: () => invalidate(),
@@ -366,9 +396,20 @@ export function TasksPage() {
     options: [
       { value: 'open', label: 'Open' },
       { value: 'overdue', label: 'Overdue' },
+      { value: 'parked', label: 'Parked' },
+      { value: 'stopped', label: 'Stopped' },
       { value: 'completed', label: 'Completed' },
     ],
-    match: (t, v) => (v === 'completed' ? t.completed : v === 'overdue' ? isOverdue(t) : !t.completed),
+    match: (t, v) =>
+      v === 'completed'
+        ? t.completed && !asideWord(t)
+        : v === 'parked'
+          ? asideWord(t) === 'Parked'
+          : v === 'stopped'
+            ? asideWord(t) === 'Stopped'
+            : v === 'overdue'
+              ? isOverdue(t)
+              : !t.completed,
   };
   const assignees = [...new Map(tasks.filter((t) => t.assigned_name).map((t) => [t.assigned_name!, t.assigned_name!])).values()];
   const assigneeFilter: DataFilter<Task> = {
@@ -446,6 +487,18 @@ export function TasksPage() {
           <div className="card flex flex-wrap items-center gap-3" role="status">
             <p className="flex-1 text-sm text-ink">{note}</p>
             <Button size="sm" variant="ghost" onClick={() => setNote('')}>Dismiss</Button>
+          </div>
+        ) : null}
+        {parkNote ? (
+          <div className="card flex flex-wrap items-center gap-3" role="status">
+            <p className="flex-1 text-sm text-ink">{parkNote}</p>
+            <Button size="sm" variant="ghost" onClick={() => setParkNote('')}>Dismiss</Button>
+          </div>
+        ) : null}
+        {parkError ? (
+          <div className="card flex flex-wrap items-center gap-3 border-l-4 border-red-400" role="alert">
+            <p className="flex-1 text-sm text-red-700 dark:text-red-300">{parkError}</p>
+            <Button size="sm" variant="ghost" onClick={() => setParkError('')}>Dismiss</Button>
           </div>
         ) : null}
 
@@ -606,6 +659,8 @@ export function TasksPage() {
                       <span className="text-muted">Stopped when their death was recorded</span>
                     ) : t.merged_into_id ? (
                       <span className="text-muted">Joined</span>
+                    ) : asideText(t) ? (
+                      <span className="text-muted">{asideText(t)}</span>
                     ) : t.completed ? (
                       <span className="text-muted">
                         Done{t.completed_at ? ` ${format(new Date(t.completed_at), 'd MMM yyyy')}` : ''}
@@ -673,6 +728,8 @@ export function TasksPage() {
       {panel.current ? (() => {
         const t = panel.current;
         const booking = needsBooking(t);
+        const lookAgain = t.park_stop?.this_is === 'look_again' ? t.park_stop : null;
+        const aside = t.completed && t.park_stop?.this_is === 'record' ? t.park_stop : null;
         const extra: RecordAction[] = [
           ...(booking ? [{ label: 'Mark done', onRun: () => startCompleting(t) }] : []),
           ...(!t.completed && !t.claimed_by && !t.assigned_to && !t.assigned_account_id
@@ -684,6 +741,28 @@ export function TasksPage() {
           // Equipment to get: file it once it is here, and the step is done.
           ...(!t.completed && t.kind?.system_key === 'equipment'
             ? [{ label: 'Add to equipment', onRun: () => navigate(`/app/${profile.id}/equipment?${new URLSearchParams({ new: '1', name: equipmentName(t), from_task: t.id }).toString()}`) }]
+            : []),
+          // A task asking to look again at something parked.
+          ...(!t.completed && lookAgain
+            ? [
+                { label: 'Start it again', onRun: () => decide.mutate({ id: lookAgain.id, how: 'start' }), pending: decide.isPending && decide.variables?.how === 'start' },
+                { label: 'Keep it parked', onRun: () => setKeeping(lookAgain) },
+                { label: 'Stop it', onRun: () => decide.mutate({ id: lookAgain.id, how: 'stop' }), pending: decide.isPending && decide.variables?.how === 'stop' },
+              ]
+            : []),
+          // A parked task: a new day, or stop it for good.
+          ...(aside?.decision === 'park'
+            ? [
+                { label: 'Change the day', onRun: () => setKeeping(aside) },
+                { label: 'Stop', onRun: () => decide.mutate({ id: aside.id, how: 'stop' }), pending: decide.isPending && decide.variables?.how === 'stop' },
+              ]
+            : []),
+          // An open task can be put aside for now, or for good.
+          ...(!t.completed && !lookAgain
+            ? [
+                { label: 'Park for now', onRun: () => setDeciding({ mode: 'park', task: t }) },
+                { label: 'Stop', onRun: () => setDeciding({ mode: 'stop', task: t }) },
+              ]
             : []),
         ];
         const sentiment = SENTIMENTS.find((x) => x.value === t.sentiment);
@@ -746,16 +825,22 @@ export function TasksPage() {
                 label: 'Status',
                 value: t.completed && t.stopped_by_death_at && !t.completed_by_name
                   ? 'Stopped when their death was recorded'
-                  : t.merged_into_id ? 'Joined with another task' : t.completed ? 'Done' : isOverdue(t) ? 'Overdue' : 'Open',
+                  : t.merged_into_id ? 'Joined with another task' : asideText(t) ?? (t.completed ? 'Done' : isOverdue(t) ? 'Overdue' : 'Open'),
               },
-              { label: 'Done on', value: t.completed && t.completed_at ? format(new Date(t.completed_at), 'd MMM yyyy, HH:mm') : null },
+              {
+                label: 'Waiting on',
+                value: t.park_stop?.this_is === 'look_again'
+                  ? `${t.park_stop.title}, parked${t.park_stop.look_again_on ? ` until ${lookAgainWords(t.park_stop.look_again_on)}` : ''}. Start it again, keep it parked or stop it.`
+                  : null,
+              },
+              { label: asideWord(t) ? `${asideWord(t)} on` : 'Done on', value: t.completed && t.completed_at ? format(new Date(t.completed_at), 'd MMM yyyy, HH:mm') : null },
               {
                 label: 'Done before',
                 value: (t.rounds_done ?? []).length ? (
                   <ul className="space-y-0.5">
                     {(t.rounds_done ?? []).map((r) => {
                       const felt = SENTIMENTS.find((x) => x.value === r.sentiment);
-                      const why = r.completion_reason ? COMPLETION_REASONS.find((x) => x.value === r.completion_reason)?.label ?? r.completion_reason : null;
+                      const why = completionReasonLabel(r.completion_reason);
                       return (
                         <li key={r.id}>
                           <span>{format(new Date(r.done_at), 'd MMM yyyy')}</span>
@@ -769,9 +854,9 @@ export function TasksPage() {
                   </ul>
                 ) : null,
               },
-              { label: 'Done by', value: t.completed ? t.completed_by_name : null },
+              { label: asideWord(t) ? `${asideWord(t)} by` : 'Done by', value: t.completed ? t.completed_by_name : null },
               { label: 'How it went', value: sentiment ? `${sentiment.emoji} ${sentiment.label}` : null },
-              { label: 'Reason', value: t.completion_reason ? COMPLETION_REASONS.find((r) => r.value === t.completion_reason)?.label ?? t.completion_reason : null },
+              { label: 'Reason', value: completionReasonLabel(t.completion_reason) },
               { label: 'Reason in their words', value: t.completion_note },
             ]}
             links={[
@@ -790,7 +875,9 @@ export function TasksPage() {
                 : []),
             ]}
             done={
-              t.completed
+              aside
+                ? { label: 'Start again', onRun: () => decide.mutate({ id: aside.id, how: 'start' }), pending: decide.isPending && decide.variables?.how === 'start' }
+                : t.completed
                 ? { label: 'Reopen', onRun: () => setDone.mutate({ id: t.id, completed: false }), pending: setDone.isPending }
                 : booking || t.to_book_appointment_id
                   ? { label: 'Book it', onRun: () => bookIt(t) }
@@ -836,6 +923,23 @@ export function TasksPage() {
             invalidate();
             void queryClient.invalidateQueries({ queryKey: ['record-extras', profile.id] });
           }}
+        />
+      ) : null}
+
+      {deciding ? (
+        <ParkStopModal
+          profileId={profile.id}
+          target={{ kind: 'new', mode: deciding.mode, record_kind: 'task', record_id: deciding.task.id, title: deciding.task.title, appointmentId: null }}
+          onClose={() => setDeciding(null)}
+          onDone={(message) => { setParkNote(`${message} Find it under Parked or Stopped in the status filter.`); invalidate(); }}
+        />
+      ) : null}
+      {keeping ? (
+        <ParkStopModal
+          profileId={profile.id}
+          target={{ kind: 'keep', decisionId: keeping.id, title: keeping.title, lookAgainOn: keeping.look_again_on }}
+          onClose={() => setKeeping(null)}
+          onDone={(message) => { setParkNote(message); invalidate(); }}
         />
       ) : null}
 

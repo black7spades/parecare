@@ -136,6 +136,8 @@ const ACTION_DESCRIPTIONS: Record<string, string> = {
   record_appointment_outcome: 'Record how one of a person\'s appointments went and each next step it set off, such as a referral, a blood test, a sample to give or a prescription to fill. Each next step becomes a task that is tracked until done.',
   complete_task: 'Tick off one of a person\'s tasks as done. Only when the user has said it is done.',
   reschedule_task: 'Move one of a person\'s tasks to a new time.',
+  park_or_stop: 'Park something for now, with an optional day to look at it again, or stop it for good: a next step, an appointment still to come, a repeating appointment, a treatment or a medicine. Medicines are stopped, never parked.',
+  start_again: 'Start again something that was parked or stopped, as it was before.',
   record_cost: 'Record a health cost for a person, with who paid and any claim.',
   record_reading: 'Record a reading for a person\'s treatment, such as a blood pressure or CPAP session.',
   record_hospital_stay: 'Record that a person went into hospital: which hospital, the day, the ward and why. Their medicine reminders pause while the stay is open.',

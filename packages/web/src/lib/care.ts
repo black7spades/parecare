@@ -735,7 +735,30 @@ export interface Task {
   /** An appointment waiting on this to-do for its date: doing it means adding the date. */
   to_book_appointment_id?: string | null;
   to_book_title?: string | null;
+  /** Parked or stopped, or the task asking to look again at something parked. */
+  park_stop?: TaskParkStop | null;
 }
+
+/** The standing decision on a task: it was parked or stopped, or it asks to look again at something parked. */
+export interface TaskParkStop {
+  id: string;
+  decision: 'park' | 'stop';
+  record_kind: 'task' | 'appointment' | 'series' | 'treatment' | 'medication';
+  title: string;
+  look_again_on: string | null;
+  appointment_id: string | null;
+  this_is: 'record' | 'look_again';
+}
+
+/** How a task closed when it was parked or stopped rather than done. Not offered when marking done. */
+export const CLOSED_REASON_LABELS: Record<string, string> = {
+  parked: 'Parked for now',
+  stopped: 'Decided to stop',
+};
+
+/** A closing reason in words, including parked and stopped. */
+export const completionReasonLabel = (v: string | null | undefined): string | null =>
+  !v ? null : CLOSED_REASON_LABELS[v] ?? COMPLETION_REASONS.find((r) => r.value === v)?.label ?? v;
 
 export const COMPLETION_REASONS = [
   { value: 'achieved', label: 'Goal achieved' },
@@ -1317,6 +1340,7 @@ export const temporalPatternLabel = (v: string | null | undefined) =>
 
 export const TREATMENT_STATUS_OPTIONS = [
   { value: 'active', label: 'Active' },
+  { value: 'paused', label: 'Parked for now' },
   { value: 'completed', label: 'Completed' },
   { value: 'discontinued', label: 'Stopped' },
 ] as const;

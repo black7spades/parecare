@@ -19,6 +19,7 @@ import {
   updateTask,
   type TaskListRow,
 } from '../services/tasks';
+import { settleDecisions } from '../services/parkStop';
 
 export const remindersRouter = Router({ mergeParams: true });
 
@@ -244,6 +245,8 @@ remindersRouter.patch('/:reminderId', requireAuth, async (req, res) => {
         update['completion_reason'] = null;
         update['completion_note'] = null;
         update['merged_into_id'] = null;
+        // Reopening a parked or stopped step starts it again.
+        await settleDecisions(trx, profileId, 'task', taskId, req.account!.id);
       }
       if (Object.keys(update).length) await trx('reminders').where({ id: taskId }).update(update);
       return { ...result, round };
