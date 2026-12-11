@@ -825,6 +825,16 @@ const startAgainSchema = z.object({
   what: z.string().min(1).max(255),
 });
 
+/**
+ * Mark an open task as in progress, or back to not started. Separate from
+ * claiming it, and with no start date.
+ */
+const taskProgressSchema = z.object({
+  type: z.literal('task_progress'),
+  title: z.string().min(1).max(255),
+  in_progress: z.boolean().default(true),
+});
+
 const rescheduleTaskSchema = z.object({
   type: z.literal('reschedule_task'),
   title: z.string().min(1).max(255),
@@ -934,6 +944,7 @@ export const actionSchema = z.discriminatedUnion('type', [
   removeCirclePersonSchema,
   completeTaskSchema,
   rescheduleTaskSchema,
+  taskProgressSchema,
   parkOrStopSchema,
   startAgainSchema,
   recordCostSchema,
@@ -3164,6 +3175,15 @@ async function executeOne(
         throw err;
       }
       return `Started "${d.record_title}" again, as it was before.`;
+    }
+    case 'task_progress': {
+      const task = await findOpenTaskByTitle(action.title, profileId);
+      if (!task) {
+        return `${CLARIFY_MARK} I could not find an open task called "${action.title}". Which one did you mean?`;
+      }
+      await db('reminders').where({ id: task.id, care_profile_id: profileId, completed: false }).update({ in_progress: action.in_progress });
+      await audit(profileId, account.id, 'reminders', `${action.in_progress ? 'marked in progress' : 'marked not started'} ${task.title}`, task.id);
+      return action.in_progress ? `"${task.title}" is now in progress.` : `"${task.title}" is back to open, not started.`;
     }
     case 'reschedule_task': {
       const task = await findOpenTaskByTitle(action.title, profileId);

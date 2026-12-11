@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { useMutation } from '@tanstack/react-query';
 import { Button } from './ui/Button';
+import { StatusPill } from './ui/StatusPill';
 import { Input, Textarea } from './ui/Input';
 import { Modal } from './ui/Modal';
 import {
@@ -269,7 +270,7 @@ export function ParkStopModal({ profileId, target, onClose, onDone }: { profileI
         {error ? <p className="text-sm text-red-600" role="alert">{error}</p> : null}
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button loading={go.isPending} onClick={() => { setError(''); go.mutate(); }}>
+          <Button tone={target.kind === 'keep' || parking ? 'parked' : 'stopped'} filled loading={go.isPending} onClick={() => { setError(''); go.mutate(); }}>
             {target.kind === 'keep' ? 'Keep parked' : parking ? 'Park' : 'Stop'}
           </Button>
         </div>
@@ -310,18 +311,21 @@ export function VisitDecisions({ profileId, appointmentId, canEdit }: { profileI
               <div className="min-w-0 flex-1">
                 <p className="text-sm text-ink break-words">{d.title}</p>
                 <p className="text-xs text-muted">
-                  {KIND_LABELS[d.record_kind]}.{' '}
-                  {d.decision === 'stop' ? 'Stopped.' : d.look_again_on ? `Parked until ${lookAgainWords(d.look_again_on)}.` : 'Parked, no date to look again.'}
+                  <StatusPill tone={d.decision === 'stop' ? 'stopped' : 'parked'} className="mr-1.5">
+                    {d.decision === 'stop' ? 'Stopped' : d.look_again_on ? `Parked until ${lookAgainWords(d.look_again_on)}` : 'Parked'}
+                  </StatusPill>
+                  {KIND_LABELS[d.record_kind]}.
+                  {d.decision === 'park' && !d.look_again_on ? ' No date to look again.' : ''}
                   {d.reason ? ` Why: ${d.reason}` : ''}
                 </p>
               </div>
               {canEdit ? (
                 <span className="flex gap-1">
                   {d.decision === 'park' ? (
-                    <Button size="xs" variant="ghost" onClick={() => setKeeping({ id: d.id, title: d.title, look_again_on: d.look_again_on })}>Change date</Button>
+                    <Button size="xs" tone="parked" onClick={() => setKeeping({ id: d.id, title: d.title, look_again_on: d.look_again_on })}>Change date</Button>
                   ) : null}
                   {d.decision === 'park' ? (
-                    <Button size="xs" variant="ghost" loading={act.isPending && act.variables?.id === d.id && act.variables.how === 'stop'} onClick={() => act.mutate({ id: d.id, how: 'stop' })}>Stop</Button>
+                    <Button size="xs" tone="stopped" loading={act.isPending && act.variables?.id === d.id && act.variables.how === 'stop'} onClick={() => act.mutate({ id: d.id, how: 'stop' })}>Stop</Button>
                   ) : null}
                   <Button size="xs" variant="secondary" loading={act.isPending && act.variables?.id === d.id && act.variables.how === 'start'} onClick={() => act.mutate({ id: d.id, how: 'start' })}>Start again</Button>
                 </span>

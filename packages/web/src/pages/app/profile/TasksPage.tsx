@@ -17,6 +17,8 @@ import { SENTIMENTS, COMPLETION_REASONS, completionReasonLabel, sentimentEmoji, 
 import { ParkStopModal } from '../../../components/ParkStop';
 import { lookAgainWords, parkStopApi, useParkStopRefresh, type ParkOrStop } from '../../../lib/parkStop';
 import { RecordPanel, type RecordAction } from '../../../components/record/RecordPanel';
+import { StatusPill } from '../../../components/ui/StatusPill';
+import type { StatusWord } from '../../../lib/status';
 import { RECORD_ROW_CLASS, useRecordPanel } from '../../../components/record/useRecordPanel';
 import { useHiddenIds, useUndoStore } from '../../../stores/undo';
 import { ContactStrip, CONTACT_LINK } from '../../../components/ContactStrip';
@@ -60,8 +62,20 @@ const asideText = (t: Task): string | null => {
   const day = word === 'Parked' && t.park_stop?.this_is === 'record' ? lookAgainWords(t.park_stop.look_again_on) : null;
   return day ? `${word} until ${day}` : word;
 };
-/** Overdue first, then open, then parked, then done or stopped. */
-const statusRank = (t: Task): number => (asideWord(t) === 'Parked' ? 2 : t.completed ? 3 : isOverdue(t) ? 0 : 1);
+/** Overdue first, then in progress, then open, then parked, then done or stopped. */
+const statusRank = (t: Task): number => (asideWord(t) === 'Parked' ? 3 : t.completed ? 4 : isOverdue(t) ? 0 : t.in_progress ? 1 : 2);
+/** The task's state as a coloured word. Joined tasks have none: they live on in the task they joined. */
+const taskStatus = (t: Task): StatusWord | null => {
+  if (t.merged_into_id) return null;
+  if (t.completed && t.stopped_by_death_at && !t.completed_by_name) return { label: 'Stopped', tone: 'stopped' };
+  const aside = asideText(t);
+  if (aside) return { label: aside, tone: asideWord(t) === 'Parked' ? 'parked' : 'stopped' };
+  if (t.completed) return { label: 'Done', tone: 'done' };
+  if (t.in_progress) return { label: 'In progress', tone: 'progress' };
+  if (t.booked_appointment) return { label: 'Booked', tone: 'open' };
+  if (isOverdue(t)) return { label: 'Overdue', tone: 'overdue' };
+  return { label: 'Open', tone: 'open' };
+};
 const dueValue = (t: Task): number => new Date(t.next_due_at).getTime();
 const doneValue = (t: Task): number => (t.completed_at ? new Date(t.completed_at).getTime() : 0);
 const byTitle = (a: Task, b: Task) => a.title.localeCompare(b.title);
@@ -339,6 +353,12 @@ export function TasksPage() {
     onSuccess: () => invalidate(),
   });
 
+  // In progress is its own state, separate from who has claimed the task.
+  const progressMutation = useMutation({
+    mutationFn: ({ id, on }: { id: string; on: boolean }) => api.patch(`/care-profiles/${profile.id}/reminders/${id}`, { in_progress: on }),
+    onSuccess: () => invalidate(),
+  });
+
   const joinMutation = useMutation({
     mutationFn: ({ id, into }: { id: string; into: string }) => api.post(`/care-profiles/${profile.id}/reminders/${id}/join`, { into }),
     onSuccess: () => {
@@ -395,6 +415,7 @@ export function TasksPage() {
     label: 'Status',
     options: [
       { value: 'open', label: 'Open' },
+      { value: 'in_progress', label: 'In progress' },
       { value: 'overdue', label: 'Overdue' },
       { value: 'parked', label: 'Parked' },
       { value: 'stopped', label: 'Stopped' },
@@ -409,7 +430,9 @@ export function TasksPage() {
             ? asideWord(t) === 'Stopped'
             : v === 'overdue'
               ? isOverdue(t)
-              : !t.completed,
+              : v === 'in_progress'
+                ? !t.completed && !!t.in_progress
+                : !t.completed && !t.in_progress,
   };
   const assignees = [...new Map(tasks.filter((t) => t.assigned_name).map((t) => [t.assigned_name!, t.assigned_name!])).values()];
   const assigneeFilter: DataFilter<Task> = {
@@ -655,24 +678,16 @@ export function TasksPage() {
                     ) : null}
                   </td>
                   <td className="px-3 py-3 whitespace-nowrap">
+                    {taskStatus(t) ? <StatusPill tone={taskStatus(t)!.tone}>{taskStatus(t)!.label}</StatusPill> : <span className="text-muted">Joined</span>}
                     {t.completed && t.stopped_by_death_at && !t.completed_by_name ? (
-                      <span className="text-muted">Stopped when their death was recorded</span>
-                    ) : t.merged_into_id ? (
-                      <span className="text-muted">Joined</span>
-                    ) : asideText(t) ? (
-                      <span className="text-muted">{asideText(t)}</span>
-                    ) : t.completed ? (
-                      <span className="text-muted">
-                        Done{t.completed_at ? ` ${format(new Date(t.completed_at), 'd MMM yyyy')}` : ''}
-                        {t.completed_by_name ? ` · ${t.completed_by_name}` : ''}
-                      </span>
-                    ) : t.booked_appointment ? (
-                      <span className="text-muted">Booked</span>
-                    ) : isOverdue(t) ? (
-                      <span className="rounded px-1.5 py-0.5 text-xs font-medium bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-200">Overdue</span>
-                    ) : (
-                      <span className="text-muted">Open</span>
-                    )}
+                      <div className="text-xs text-muted mt-0.5">When their death was recorded</div>
+                    ) : t.completed && !asideWord(t) && (t.completed_at || t.completed_by_name) ? (
+                      <div className="text-xs text-muted mt-0.5">
+                        {t.completed_at ? format(new Date(t.completed_at), 'd MMM yyyy') : ''}
+                        {t.completed_at && t.completed_by_name ? ', ' : ''}
+                        {t.completed_by_name ?? ''}
+                      </div>
+                    ) : null}
                   </td>
                   {canEdit ? (
                     <td className="px-3 py-3 text-right whitespace-nowrap space-x-1">
@@ -732,6 +747,10 @@ export function TasksPage() {
         const aside = t.completed && t.park_stop?.this_is === 'record' ? t.park_stop : null;
         const extra: RecordAction[] = [
           ...(booking ? [{ label: 'Mark done', onRun: () => startCompleting(t) }] : []),
+          // Being worked on: filled blue while it is, pressed again to set it back.
+          ...(!t.completed
+            ? [{ label: 'In progress', tone: 'progress' as const, pressed: !!t.in_progress, onRun: () => progressMutation.mutate({ id: t.id, on: !t.in_progress }), pending: progressMutation.isPending }]
+            : []),
           ...(!t.completed && !t.claimed_by && !t.assigned_to && !t.assigned_account_id
             ? [{ label: 'Claim', onRun: () => claimMutation.mutate(t.id), pending: claimMutation.isPending }]
             : []),
@@ -746,22 +765,22 @@ export function TasksPage() {
           ...(!t.completed && lookAgain
             ? [
                 { label: 'Start again', onRun: () => decide.mutate({ id: lookAgain.id, how: 'start' }), pending: decide.isPending && decide.variables?.how === 'start' },
-                { label: 'Keep parked', onRun: () => setKeeping(lookAgain) },
-                { label: 'Stop', onRun: () => decide.mutate({ id: lookAgain.id, how: 'stop' }), pending: decide.isPending && decide.variables?.how === 'stop' },
+                { label: 'Keep parked', tone: 'parked' as const, onRun: () => setKeeping(lookAgain) },
+                { label: 'Stop', tone: 'stopped' as const, onRun: () => decide.mutate({ id: lookAgain.id, how: 'stop' }), pending: decide.isPending && decide.variables?.how === 'stop' },
               ]
             : []),
           // A parked task: a new day, or stop it for good.
           ...(aside?.decision === 'park'
             ? [
-                { label: 'Change date', onRun: () => setKeeping(aside) },
-                { label: 'Stop', onRun: () => decide.mutate({ id: aside.id, how: 'stop' }), pending: decide.isPending && decide.variables?.how === 'stop' },
+                { label: 'Change date', tone: 'parked' as const, onRun: () => setKeeping(aside) },
+                { label: 'Stop', tone: 'stopped' as const, onRun: () => decide.mutate({ id: aside.id, how: 'stop' }), pending: decide.isPending && decide.variables?.how === 'stop' },
               ]
             : []),
           // An open task can be put aside for now, or for good.
           ...(!t.completed && !lookAgain
             ? [
-                { label: 'Park', onRun: () => setDeciding({ mode: 'park', task: t }) },
-                { label: 'Stop', onRun: () => setDeciding({ mode: 'stop', task: t }) },
+                { label: 'Park', tone: 'parked' as const, onRun: () => setDeciding({ mode: 'park', task: t }) },
+                { label: 'Stop', tone: 'stopped' as const, onRun: () => setDeciding({ mode: 'stop', task: t }) },
               ]
             : []),
         ];
@@ -773,6 +792,7 @@ export function TasksPage() {
             kindLabel="Task"
             title={t.title}
             subtitle={`Due ${dueText(t, true)}`}
+            status={taskStatus(t)}
             kind="reminders"
             recordId={t.id}
             profileId={profile.id}
@@ -824,8 +844,8 @@ export function TasksPage() {
               {
                 label: 'Status',
                 value: t.completed && t.stopped_by_death_at && !t.completed_by_name
-                  ? 'Stopped when their death was recorded'
-                  : t.merged_into_id ? 'Joined with another task' : asideText(t) ?? (t.completed ? 'Done' : isOverdue(t) ? 'Overdue' : 'Open'),
+                  ? <span><StatusPill tone="stopped">Stopped</StatusPill> when their death was recorded</span>
+                  : t.merged_into_id ? 'Joined with another task' : <StatusPill tone={taskStatus(t)!.tone}>{taskStatus(t)!.label}</StatusPill>,
               },
               {
                 label: 'Waiting on',

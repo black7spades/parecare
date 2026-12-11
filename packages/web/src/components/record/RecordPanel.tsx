@@ -15,6 +15,8 @@ import { ForwardedFromTag, ForwardTags, type ForwardedFrom, type SentForward } f
 import { LinkedText } from '../LinkedText';
 import { usePareOn } from '../../lib/aiStatus';
 import { CONTACT_LINK } from '../ContactStrip';
+import { StatusPill } from '../ui/StatusPill';
+import type { StatusTone, StatusWord } from '../../lib/status';
 
 export interface RecordField {
   label: string;
@@ -39,6 +41,10 @@ export interface RecordAction {
   pending?: boolean;
   /** Shown even to someone who cannot edit, e.g. logging a session they are allowed to log. */
   always?: boolean;
+  /** A button that moves the record into a state, tinted in that state's colour: In progress, Park, Stop. */
+  tone?: StatusTone;
+  /** With tone: the record is in that state now, so the button shows filled and pressed. */
+  pressed?: boolean;
 }
 
 interface RecordExtras {
@@ -75,6 +81,7 @@ export function RecordPanel({
   kindLabel,
   title,
   subtitle,
+  status,
   kind,
   recordId,
   profileId,
@@ -95,6 +102,8 @@ export function RecordPanel({
   kindLabel: string;
   title: string;
   subtitle?: string;
+  /** The record's state as a coloured word beside the subtitle: In progress, Parked, Done. */
+  status?: StatusWord | null;
   /** The record's kind as the activity trail names it, e.g. "appointments". */
   kind?: string;
   recordId: string;
@@ -238,7 +247,12 @@ export function RecordPanel({
             <div className="min-w-0 flex-1">
               <p className="text-xs text-muted">{kindLabel}</p>
               <h2 id={headingId} className="text-lg font-semibold text-ink break-words">{title}</h2>
-              {subtitle ? <p className="text-sm text-muted break-words">{subtitle}</p> : null}
+              {subtitle || status ? (
+                <p className="text-sm text-muted break-words">
+                  {status ? <StatusPill tone={status.tone} className="mr-2 align-middle">{status.label}</StatusPill> : null}
+                  {subtitle}
+                </p>
+              ) : null}
             </div>
             <Button size="sm" variant="ghost" aria-label="Close" title="Close" onClick={onClose}>✕</Button>
           </div>
@@ -246,7 +260,7 @@ export function RecordPanel({
             {canEdit && done ? <Button size="sm" loading={done.pending} onClick={done.onRun}>{done.label}</Button> : null}
             {canEdit && onEdit ? <Button size="sm" variant="secondary" onClick={onEdit}>Edit</Button> : null}
             {extra.filter((a) => canEdit || a.always).map((a) => (
-              <Button key={a.label} size="sm" variant="secondary" loading={a.pending} onClick={a.onRun}>{a.label}</Button>
+              <Button key={a.label} size="sm" variant="secondary" tone={a.tone} pressed={a.pressed} loading={a.pending} onClick={a.onRun}>{a.label}</Button>
             ))}
             {canEdit && personal ? (
               <Button size="sm" variant="ghost" onClick={() => document.getElementById('record-note')?.focus()}>Add a note</Button>

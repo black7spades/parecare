@@ -54,6 +54,12 @@ export const ASSISTANT_COMMANDS: AssistantCommand[] = [
     expand: (a) => `Mark this task complete: ${a}`,
   },
   {
+    name: 'progress',
+    hint: 'the task being worked on',
+    description: 'Mark a task in progress, e.g. /progress the DSP claim',
+    expand: (a) => `Mark this task as in progress: ${a}`,
+  },
+  {
     name: 'park',
     hint: 'what to leave for now, and when to look again',
     description: 'Park something for now, e.g. /park the ankle MRI, it feels fine, look again in March',

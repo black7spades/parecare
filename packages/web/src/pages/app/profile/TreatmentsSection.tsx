@@ -9,6 +9,8 @@ import { Input, Textarea } from '../../../components/ui/Input';
 import { Modal } from '../../../components/ui/Modal';
 import { RecordPanel } from '../../../components/record/RecordPanel';
 import { ContactStrip } from '../../../components/ContactStrip';
+import { StatusPill } from '../../../components/ui/StatusPill';
+import { treatmentStatus } from '../../../lib/status';
 import { ContactPicker, contactProblem, changedContactFieldsAs, pickedFrom, type PickedContact } from '../../../components/ContactPicker';
 import { RECORD_ROW_CLASS, useRecordPanel } from '../../../components/record/useRecordPanel';
 import { useHiddenIds, useUndoStore } from '../../../stores/undo';
@@ -105,7 +107,7 @@ export function TreatmentsSection({ profileId, careName, canManage, canLog }: {
                   <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-medium text-ink">{t.name}</span>
                     <span className="badge bg-surface-2 text-ink text-xs">{treatmentCategoryLabel(t.category)}</span>
-                    {t.active ? null : <span className="badge bg-surface-2 text-muted text-xs">Inactive</span>}
+                    <StatusPill tone={treatmentStatus(t.current_status, t.active).tone}>{treatmentStatus(t.current_status, t.active).label}</StatusPill>
                   </div>
                   <div className="mt-0.5 text-xs text-muted space-x-2">
                     {t.condition_name ? <span>For {t.condition_name}</span> : null}
@@ -176,6 +178,7 @@ export function TreatmentsSection({ profileId, careName, canManage, canLog }: {
           kindLabel="Treatment"
           title={current.name}
           subtitle={treatmentCategoryLabel(current.category)}
+          status={treatmentStatus(current.current_status, current.active)}
           kind="treatments"
           recordId={current.id}
           profileId={profileId}
@@ -186,7 +189,7 @@ export function TreatmentsSection({ profileId, careName, canManage, canLog }: {
             { label: 'How often', value: current.frequency },
             { label: 'Times', value: (current.schedule_times ?? []).join(', ') },
             { label: 'Only when needed', value: current.as_needed ? 'Yes' : null },
-            { label: 'Status', value: current.active ? 'Active' : 'Inactive' },
+            { label: 'Status', value: <StatusPill tone={treatmentStatus(current.current_status, current.active).tone}>{treatmentStatus(current.current_status, current.active).label}</StatusPill> },
             { label: 'Instructions', value: current.instructions },
             { label: 'Measures', value: current.metrics.map((m) => (m.unit ? `${m.name} in ${m.unit}` : m.name)).join(', ') },
             {

@@ -111,6 +111,29 @@ they named, is the one exception.
   (`bg-red-50 text-red-700 dark:bg-red-900/10 dark:text-red-300`) with a
   left border accent, plus a small uppercase badge if a label is needed.
 
+## Status colours
+
+Each state a record can be in has one colour, the same on every page.
+The colour always comes with a word, never on its own.
+
+| State | Colour | Used for |
+|---|---|---|
+| Open | Grey | A task not started, an appointment still to come or not booked yet |
+| In progress | Blue | A task being worked on, an active treatment or medicine |
+| Parked | Amber | Anything parked for now |
+| Overdue | Red | A late task, a missed appointment |
+| Done | Green | A finished task, a completed appointment or treatment |
+| Stopped | Violet | Anything stopped for good, a cancelled appointment |
+
+- Show a state with the shared `StatusPill` and the helpers in
+  `src/lib/status.ts`. Never hand-pick colours for a status.
+- A button that moves a record into a state takes that state's `tone`:
+  In progress blue, Park amber, Stop violet, Done green. With `pressed`
+  it fills solid while the record is in that state, so In progress reads
+  as on or off. The one button that confirms a change, such as Park in
+  the Park window, is `filled`.
+- Mark done in a record panel stays the green `primary` button.
+
 ## Data tables
 
 Any table that lists records (people, pets, providers, addresses,
