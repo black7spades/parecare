@@ -54,6 +54,20 @@ export const ASSISTANT_COMMANDS: AssistantCommand[] = [
     expand: (a) => `Mark this task complete: ${a}`,
   },
   {
+    name: 'park',
+    hint: 'what to leave for now, and when to look again',
+    description: 'Park something for now, e.g. /park the ankle MRI, it feels fine, look again in March',
+    expand: (a) =>
+      `Park this for now rather than mark it done, with a day to look at it again if I gave one: ${a}`,
+  },
+  {
+    name: 'stop',
+    hint: 'what is not going ahead, and why',
+    description: 'Stop something for good, e.g. /stop chemotherapy, we chose comfort care',
+    expand: (a) =>
+      `Stop this for good rather than mark it done: every step, appointment, treatment or medicine it covers, each one separately: ${a}`,
+  },
+  {
     name: 'book',
     hint: 'what the appointment is for and when',
     description: 'Book an appointment, e.g. /book flu shot at the chemist on Saturday, any time',

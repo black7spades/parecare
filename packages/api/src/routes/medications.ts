@@ -14,6 +14,7 @@ import { getMarRetentionMonths } from '../config/settings';
 import { drawDownOnHand, perDoseDrawdown } from '../services/medicationSupply';
 import { ownerOnlyMessage } from '../middleware/permissions';
 import { contactSummaries, linkSupplierToContact, mainContact, resolveContactInput, supplierContacts } from '../services/professionals';
+import { settleDecisions } from '../services/parkStop';
 import { STOP_REASONS, STOP_REASON_LABELS, changesFor, recordMedicationChange, restartMedication, stopMedication, stopReasonFrom, type ChangeSource, type StopReason } from '../services/medicationChanges';
 import { COURSE_RUNNING_SQL } from '../lib/course';
 
@@ -1142,6 +1143,8 @@ medicationsRouter.post('/:medId/restart', requireAuth, requireProfileOwner('star
     res.status(404).json({ error: 'That medication could not be found. It may have been deleted.', code: 'NOT_FOUND' });
     return;
   }
+  // Started again by hand: a stop decided at a visit is over.
+  await settleDecisions(db, profileId, 'medication', String(req.params['medId']), req.account!.id);
   res.json({ medication: await medOut(String(req.params['medId']), profileId) });
 });
 

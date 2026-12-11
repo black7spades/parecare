@@ -32,6 +32,8 @@ export interface NextStep {
   next_due_at: string;
   completed: boolean;
   completed_at: string | null;
+  /** parked or stopped when it was put aside rather than done. */
+  completion_reason?: string | null;
   type_id: string | null;
   type_name: string;
   /** The built-in kind, e.g. prescription, or null for one the account added. */

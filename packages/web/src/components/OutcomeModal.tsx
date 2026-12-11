@@ -20,6 +20,8 @@ import { addressFrom } from './AddressFields';
 import { Link } from 'react-router-dom';
 import { noticeFiled, refreshContacts } from '../stores/notice';
 import { appointmentLabel } from '../lib/appointmentLabel';
+import { ParkStopModal, ParkStopPicker, VisitDecisions } from './ParkStop';
+import { candidateKey, monthsAhead, todayText, useParkStopRefresh, type ParkOrStop, type ParkStopCandidate, type ParkStopItem } from '../lib/parkStop';
 import {
   AppointmentFields,
   appointmentBody,
@@ -129,6 +131,22 @@ export function OutcomeModal({
   const [joined, setJoined] = useState<Array<{ info: JoinedInfo; create: Record<string, unknown> }>>([]);
   const existing = appointment.next_steps ?? [];
   const candidates = useForwardCandidates(profileId, appointment, outcome);
+  // Things decided at this visit: parked for now, or stopped. Each list opens
+  // when asked for and goes in with Save.
+  const [parkOpen, setParkOpen] = useState(false);
+  const [stopOpen, setStopOpen] = useState(false);
+  const [parkPicks, setParkPicks] = useState<ParkStopCandidate[]>([]);
+  const [stopPicks, setStopPicks] = useState<ParkStopCandidate[]>([]);
+  const [lookAgain, setLookAgain] = useState<string | null>(() => monthsAhead(3));
+  const [parkWhy, setParkWhy] = useState('');
+  const [stopWhy, setStopWhy] = useState('');
+  // One step already on file being parked or stopped straight away.
+  const [deciding, setDeciding] = useState<{ mode: ParkOrStop; step: NextStep } | null>(null);
+  const [decidedNote, setDecidedNote] = useState('');
+  const decisions: ParkStopItem[] = [
+    ...(parkOpen ? parkPicks.map((c) => ({ decision: 'park' as const, record_kind: c.record_kind, record_id: c.id, look_again_on: lookAgain, reason: parkWhy.trim() || null })) : []),
+    ...(stopOpen ? stopPicks.map((c) => ({ decision: 'stop' as const, record_kind: c.record_kind, record_id: c.id, look_again_on: null, reason: stopWhy.trim() || null })) : []),
+  ];
 
   const addDraft = (name: string) => {
     const t = types.find((x) => x.name.toLowerCase() === name.trim().toLowerCase());
@@ -178,7 +196,11 @@ export function OutcomeModal({
     Object.fromEntries(candidates.map((c) => [c.key, d.send[c.key] ?? { on: d.sendDefault }]));
   // A booking here can wait for its date, so only what it is for is needed.
   const unfinished = drafts.filter((d) => d.booking && !draftIsBookable(d.booking, false));
-  const nothingToSave = !outcome.trim() && drafts.length === 0 && answered.length === 0 && !(appointment.outcome ?? '');
+  const nothingToSave = !outcome.trim() && drafts.length === 0 && answered.length === 0 && decisions.length === 0 && !(appointment.outcome ?? '');
+  // A list opened and left empty, or a day to look again already gone.
+  const parkEmpty = parkOpen && parkPicks.length === 0;
+  const stopEmpty = stopOpen && stopPicks.length === 0;
+  const lookAgainPast = parkOpen && parkPicks.length > 0 && !!lookAgain && lookAgain < todayText();
   // A part of a name never files a contact on its own.
   const unpicked = drafts.map((d) => (d.books ? contactProblem(d.who, `who the ${d.type.toLowerCase()} is with`) : null));
   const firstUnpicked = unpicked.findIndex((u) => !!u);
@@ -188,7 +210,10 @@ export function OutcomeModal({
       `${missingSentence(appointmentDraftErrors(d.booking!, false), `The booking for ${d.who.name.trim() || d.type}`)} Add it, or choose Not now.`
     ),
     ...unpicked.filter((u): u is string => !!u),
-    ...(nothingToSave ? ['Write what happened, answer a question, or add a next step, then save.'] : []),
+    ...(parkEmpty ? ['Tick what to park for now, or remove the Park for now list.'] : []),
+    ...(stopEmpty ? ['Tick what to stop, or remove the Stop list.'] : []),
+    ...(lookAgainPast ? ['The day to look again has already passed. Pick a day from today on, or No date.'] : []),
+    ...(nothingToSave ? ['Write what happened, answer a question, add a next step, or park or stop something, then save.'] : []),
   ];
   const trySave = () => {
     setTried(true);
@@ -206,6 +231,8 @@ export function OutcomeModal({
       el?.focus({ preventScroll: true });
     } else if (firstUnpicked >= 0) {
       document.getElementById(`who-${drafts[firstUnpicked]!.key}`)?.focus();
+    } else if (parkEmpty || stopEmpty || lookAgainPast) {
+      document.getElementById(parkEmpty || lookAgainPast ? 'park-pick' : 'stop-pick')?.scrollIntoView({ block: 'center', behavior: 'smooth' });
     } else if (nothingToSave) {
       document.getElementById('outcome-what-happened')?.focus();
     }
@@ -213,6 +240,7 @@ export function OutcomeModal({
   const updateDraft = (key: number, patch: Partial<DraftStep>) =>
     setDrafts((d) => d.map((s) => (s.key === key ? { ...s, ...patch } : s)));
 
+  const parkStopRefresh = useParkStopRefresh(profileId);
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ['appointments', profileId] });
     void queryClient.invalidateQueries({ queryKey: ['tasks', profileId] });
@@ -242,8 +270,10 @@ export function OutcomeModal({
           forward: d.books ? pickedItems(candidates, picksFor(d)) : [],
         })),
         answers: answered.map(([question_id, answer]) => ({ question_id, answer: answer.trim() })),
+        decisions,
         tz: browserTimeZone() ?? null,
       });
+      if (decisions.length > 0) parkStopRefresh();
       // Book what was booked here. Each booking ticks its step off and
       // brings the notes sent with it.
       const failed: string[] = [];
@@ -267,6 +297,11 @@ export function OutcomeModal({
       refresh();
       void queryClient.invalidateQueries({ queryKey: ['calendar', profileId] });
       void queryClient.invalidateQueries({ queryKey: ['record-extras', profileId] });
+      // What was parked or stopped is saved, so the lists start fresh if the window stays open.
+      setParkOpen(false);
+      setStopOpen(false);
+      setParkPicks([]);
+      setStopPicks([]);
       if (joins.length > 0) {
         // Say what joined, and keep the window open so they can be kept apart.
         setDrafts([]);
@@ -355,7 +390,7 @@ export function OutcomeModal({
                 <li key={s.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2">
                   {/* The words themselves book it, wherever they appear. */}
                   <div className="min-w-0 flex-1">
-                    <p className={`text-sm text-ink break-words ${s.completed ? 'line-through' : ''}`}>{s.title}</p>
+                    <p className={`text-sm text-ink break-words ${s.completed && s.completion_reason !== 'parked' ? 'line-through' : ''}`}>{s.title}</p>
                     <p className="text-xs text-muted">
                       {s.type_name}
                     </p>
@@ -381,12 +416,18 @@ export function OutcomeModal({
                         : s.led_to.status === 'cancelled'
                           ? 'Cancelled'
                           : null
-                      : s.completed
-                        ? `Done${s.completed_at ? ` ${format(new Date(s.completed_at), 'd MMM')}` : ''}`
-                        : `Due ${format(new Date(s.next_due_at), 'd MMM')}`}
+                      : s.completed && s.completion_reason === 'parked'
+                        ? 'Parked'
+                        : s.completed && s.completion_reason === 'stopped'
+                          ? 'Stopped'
+                          : s.completed
+                            ? `Done${s.completed_at ? ` ${format(new Date(s.completed_at), 'd MMM')}` : ''}`
+                            : `Due ${format(new Date(s.next_due_at), 'd MMM')}`}
                   </span>
                   {canEdit && !s.completed && s.led_to && !s.led_to.starts_at && s.led_to.status !== 'cancelled' ? (
                     <span className="flex gap-1">
+                      <Button size="xs" variant="ghost" onClick={() => setDeciding({ mode: 'park', step: s })}>Park</Button>
+                      <Button size="xs" variant="ghost" onClick={() => setDeciding({ mode: 'stop', step: s })}>Stop</Button>
                       <Button size="xs" variant="secondary" onClick={() => onAddDate(s.led_to!.id)}>Book it</Button>
                     </span>
                   ) : canEdit && !s.completed ? (
@@ -403,6 +444,13 @@ export function OutcomeModal({
                       {s.type_key === 'equipment' && onAddEquipment ? (
                         <Button size="xs" variant="secondary" onClick={() => onAddEquipment(s)}>Add to equipment</Button>
                       ) : null}
+                      {/* Weakest first: put aside, then done. */}
+                      {!s.led_to?.starts_at ? (
+                        <>
+                          <Button size="xs" variant="ghost" onClick={() => setDeciding({ mode: 'park', step: s })}>Park</Button>
+                          <Button size="xs" variant="ghost" onClick={() => setDeciding({ mode: 'stop', step: s })}>Stop</Button>
+                        </>
+                      ) : null}
                       <Button size="xs" variant="ghost" loading={markDone.isPending && markDone.variables?.id === s.id} onClick={() => markDone.mutate(s)}>
                         Done
                       </Button>
@@ -411,8 +459,11 @@ export function OutcomeModal({
                 </li>
               ))}
             </ul>
+            {decidedNote ? <p className="text-xs text-muted mt-2" role="status">{decidedNote} Start again is under Parked or stopped at this visit.</p> : null}
           </div>
         ) : null}
+
+        <VisitDecisions profileId={profileId} appointmentId={appointment.id} canEdit={canEdit} />
 
         {canEdit ? (
           <div className="space-y-3">
@@ -435,6 +486,13 @@ export function OutcomeModal({
                 onPick={(name) => { if (name.trim()) addDraft(name); setComboKey((k) => k + 1); }}
               />
             </div>
+            {!parkOpen || !stopOpen ? (
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs text-muted">Or something put aside:</span>
+                {!parkOpen ? <Button size="xs" variant="secondary" onClick={() => setParkOpen(true)}>+ Park something for now</Button> : null}
+                {!stopOpen ? <Button size="xs" variant="secondary" onClick={() => setStopOpen(true)}>+ Stop something</Button> : null}
+              </div>
+            ) : null}
 
             {drafts.length > 0 ? (
               <ul className="space-y-3">
@@ -522,6 +580,41 @@ export function OutcomeModal({
                 ))}
               </ul>
             ) : null}
+
+            {parkOpen ? (
+              <ParkStopPicker
+                profileId={profileId}
+                appointmentId={appointment.id}
+                mode="park"
+                picks={parkPicks}
+                onPicks={setParkPicks}
+                takenByOther={new Set(stopOpen ? stopPicks.map(candidateKey) : [])}
+                canChangeOwnerItems={isOwner}
+                lookAgain={lookAgain}
+                onLookAgain={setLookAgain}
+                why={parkWhy}
+                onWhy={setParkWhy}
+                onRemove={() => { setParkOpen(false); setParkPicks([]); }}
+                missing={tried && parkEmpty}
+              />
+            ) : null}
+            {stopOpen ? (
+              <ParkStopPicker
+                profileId={profileId}
+                appointmentId={appointment.id}
+                mode="stop"
+                picks={stopPicks}
+                onPicks={setStopPicks}
+                takenByOther={new Set(parkOpen ? parkPicks.map(candidateKey) : [])}
+                canChangeOwnerItems={isOwner}
+                lookAgain={null}
+                onLookAgain={() => {}}
+                why={stopWhy}
+                onWhy={setStopWhy}
+                onRemove={() => { setStopOpen(false); setStopPicks([]); }}
+                missing={tried && stopEmpty}
+              />
+            ) : null}
           </div>
         ) : null}
 
@@ -559,6 +652,14 @@ export function OutcomeModal({
         </div>
       </div>
       {editingList ? <EditNextStepsModal profileId={profileId} onClose={() => setEditingList(false)} /> : null}
+      {deciding ? (
+        <ParkStopModal
+          profileId={profileId}
+          target={{ kind: 'new', mode: deciding.mode, record_kind: 'task', record_id: deciding.step.id, title: deciding.step.title, appointmentId: appointment.id }}
+          onClose={() => setDeciding(null)}
+          onDone={(message) => { setDecidedNote(message); refresh(); }}
+        />
+      ) : null}
     </Modal>
   );
 }
