@@ -198,6 +198,7 @@ registerSection({
         enumValues: ['recovered', 'treatment', 'surgery', 'outgrown', 'ruled_out', 'wrong_diagnosis', 'not_tracking', 'other'],
       },
       { key: 'resolution_notes', label: 'What happened', type: 'text' },
+      { key: 'part_of', label: 'Part of', type: 'text' },
       { key: 'notes', label: 'Notes', type: 'text' },
     ],
     filters: [
@@ -230,7 +231,9 @@ registerSection({
           .orWhereRaw("coalesce(medical_conditions.status, 'active') <> 'resolved'");
       });
     }
-    const rows = await query.select('medical_conditions.*', 'care_profiles.full_name as _profile_name')
+    const rows = await query
+      .leftJoin('medical_conditions as part_of', 'part_of.id', 'medical_conditions.related_condition_id')
+      .select('medical_conditions.*', 'care_profiles.full_name as _profile_name', 'part_of.name as _part_of')
       .orderBy('medical_conditions.sort_order', 'asc');
     return rows.map((r) => ({
       _profile_id: r.care_profile_id,
@@ -242,6 +245,7 @@ registerSection({
       resolved_on: r.resolved_on,
       resolution_reason: r.resolution_reason,
       resolution_notes: r.resolution_notes,
+      part_of: r._part_of ?? null,
       notes: r.notes,
     }));
   },

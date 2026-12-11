@@ -15,6 +15,7 @@ import { SymptomsSection } from './ConditionSymptoms';
 import { ConditionTracking } from './ConditionTracking';
 import { formatDateOnly } from '../../../lib/datetime';
 import { CONTACT_LINK } from '../../../components/ContactStrip';
+import { CareLine, WaitingOn } from '../../../components/CareSoFar';
 
 /** The passing-health kinds offered when recording from this card. */
 const CURRENT_HEALTH_CATEGORIES = CONDITION_CATEGORIES.filter((c) =>
@@ -140,11 +141,21 @@ export function CurrentHealthSection({
             {c.started_on ? (
               <span className="text-xs text-muted">since {formatDateOnly(c.started_on, 'd MMM yyyy')}</span>
             ) : null}
+            {c.related_condition ? <span className="text-xs text-muted">part of {c.related_condition.name}</span> : null}
             {c.is_contagious ? (
               <span className="text-xs text-red-600 dark:text-red-400 font-medium">Contagious</span>
             ) : null}
             {c.region ? <span className="text-xs text-muted">{c.region}</span> : null}
           </div>
+          {/* What has been done and what is being arranged, before the symptoms. */}
+          <div className="mt-1">
+            <CareLine care={c.care} />
+          </div>
+          {(c.care?.waits.length ?? 0) > 0 ? (
+            <div className="mt-2">
+              <WaitingOn profileId={profileId} care={c.care} />
+            </div>
+          ) : null}
           <div className="mt-3">
             <SymptomsSection profileId={profileId} conditionId={c.id} canEdit={canEdit} showIntro={false} />
           </div>
@@ -162,6 +173,12 @@ export function CurrentHealthSection({
                 `${c.log_entries?.length ?? 0} logged`,
                 (c.appointments?.length ?? 0) > 0
                   ? `${c.appointments!.length} appointment${c.appointments!.length === 1 ? '' : 's'}`
+                  : null,
+                (c.care?.tests.length ?? 0) > 0
+                  ? `${c.care!.tests.length} test${c.care!.tests.length === 1 ? '' : 's'}`
+                  : null,
+                (c.care?.stays.length ?? 0) > 0
+                  ? `${c.care!.stays.length} hospital or emergency visit${c.care!.stays.length === 1 ? '' : 's'}`
                   : null,
                 (c.documents?.length ?? 0) > 0
                   ? `${c.documents!.length} document${c.documents!.length === 1 ? '' : 's'}`

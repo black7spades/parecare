@@ -57,6 +57,12 @@ export interface HealthAlert {
   symptoms: Array<{ id: string; name: string; severity: number }>;
   /** Their GP, as someone to call. */
   gp: ContactSummary | null;
+  /** The last visit or hospital day for this illness, when there was one. */
+  last_seen_at?: string | null;
+  /** The symptoms have climbed above where they were at that visit. */
+  worse_since_seen?: boolean;
+  /** Already being arranged, such as a specialist not booked yet. Named instead of the GP. */
+  waiting_on?: { title: string; provider_name: string | null; since: string } | null;
 }
 
 const ATTENTION_ICON: Record<AttentionItem['kind'], string> = {
@@ -117,9 +123,17 @@ const symptomSummary = (a: HealthAlert): string =>
 const aboveWhat = (a: HealthAlert): string =>
   a.baseline != null ? `above their normal of ${a.baseline} out of 10` : 'above moderate';
 
+const seenOn = (a: HealthAlert): string => (a.last_seen_at ? format(new Date(a.last_seen_at), 'd MMM') : '');
+
+const waitingWords = (a: HealthAlert): string =>
+  a.waiting_on
+    ? `${a.waiting_on.title}${a.waiting_on.provider_name ? ` with ${a.waiting_on.provider_name}` : ''}, open since ${format(new Date(a.waiting_on.since), 'd MMM')}`
+    : '';
+
 function alertHeadline(a: HealthAlert): string {
   if (a.kind === 'persistent_symptoms') {
-    return `${a.condition_name}: symptoms have stayed ${aboveWhat(a)} for ${a.days} ${a.days === 1 ? 'day' : 'days'}`;
+    const base = `${a.condition_name}: symptoms have stayed ${aboveWhat(a)} for ${a.days} ${a.days === 1 ? 'day' : 'days'}`;
+    return a.worse_since_seen && a.last_seen_at ? `${base} and are worse than at the visit on ${seenOn(a)}` : base;
   }
   const months = Math.max(1, Math.round(a.days / 30));
   return `${a.condition_name}: still unresolved after ${months} ${months === 1 ? 'month' : 'months'}`;
@@ -131,7 +145,16 @@ function alertBrief(a: HealthAlert): string {
     a.kind === 'persistent_symptoms'
       ? `${who}'s ${a.condition_name} has had symptoms ${aboveWhat(a)} for ${a.days} days (${symptomSummary(a)}).`
       : `${who}'s ${a.condition_name} is still unresolved ${Math.max(1, Math.round(a.days / 30))} months on${a.symptoms.length > 0 ? ` (${symptomSummary(a)})` : ''}.`;
-  return `${what} It is probably time they saw their GP. Look through ${who}'s record for the GP's contact details, `
+  if (a.waiting_on) {
+    return `${what} Care is already underway: this is being arranged and is not booked yet: ${waitingWords(a)}. `
+      + `Do not suggest seeing the GP as if nothing has been done. Look through ${who}'s record for who this is with and their contact details, `
+      + `and draft the call script or message here now to chase the booking. `
+      + `Do not change any records yourself; once it is booked, offer to record it.`;
+  }
+  const worse = a.worse_since_seen && a.last_seen_at
+    ? ` They were seen for this on ${seenOn(a)}, and the symptoms are worse than they were then.`
+    : '';
+  return `${what}${worse} It is probably time they saw their GP. Look through ${who}'s record for the GP's contact details, `
     + `help me decide how soon they should be seen, and draft the booking call script or message here now. `
     + `Do not change any records yourself; once an appointment is made, offer to record it.`;
 }
@@ -308,8 +331,9 @@ export function AttentionPanel({ profileId }: { profileId?: string }) {
                         key: a.key,
                         who: a.profile_name,
                         what: alertHeadline(a),
-                        warning:
-                          'It will not come back for this episode, so only dismiss it once the GP visit is arranged or the alert is not needed.',
+                        warning: a.waiting_on
+                          ? 'It will not come back for this episode, so only dismiss it once the booking is made or the alert is not needed.'
+                          : 'It will not come back for this episode, so only dismiss it once the GP visit is arranged or the alert is not needed.',
                       })
                     }
                   >
@@ -328,11 +352,18 @@ export function AttentionPanel({ profileId }: { profileId?: string }) {
                 </div>
               </div>
               <div className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1.5 pl-7 text-sm">
-                {a.gp ? (
+                {a.waiting_on ? (
+                  <>
+                    <span className="text-ink">Already being arranged: {waitingWords(a)}.</span>
+                    <Link to={`/app/${a.profile_id}/conditions`} className={CONTACT_LINK}>
+                      See what is in hand
+                    </Link>
+                  </>
+                ) : a.gp ? (
                   <ContactStrip
                     contact={a.gp}
                     profileId={a.profile_id}
-                    lead="Consider contacting their GP"
+                    lead={a.worse_since_seen ? 'Worse since the last visit. Consider contacting their GP' : 'Consider contacting their GP'}
                     size="compact"
                     book={{ condition: a.condition_id }}
                   />

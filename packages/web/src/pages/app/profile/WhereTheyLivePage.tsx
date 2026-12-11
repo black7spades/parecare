@@ -30,7 +30,14 @@ const STAY_SORTS: DataSort<HospitalStay>[] = [
   { key: 'stay_ward', label: 'Ward', compare: (a, b) => byText(a.ward, b.ward) },
   { key: 'stay_team', label: 'Treating team', compare: (a, b) => byText(a.treating_team, b.treating_team) },
   { key: 'stay_why', label: 'Why', compare: (a, b) => byText(a.reason, b.reason) },
+  { key: 'stay_kind', label: 'Where', compare: (a, b) => byText(stayKindLabel(a.visit_kind), stayKindLabel(b.visit_kind)) },
+  { key: 'stay_for', label: 'What for', compare: (a, b) => byText(a.condition?.name, b.condition?.name) },
 ];
+
+/** The kind of hospital visit in plain words. */
+function stayKindLabel(kind: HospitalStay['visit_kind']): string {
+  return kind === 'emergency' ? 'Emergency department' : kind === 'admitted' ? 'Admitted to a ward' : '';
+}
 
 const MOVE_SORTS: DataSort<CareMove>[] = [
   { key: 'move_in', label: 'Moved in on', compare: (a, b) => byDay(a.entry_on, b.entry_on), defaultDir: 'desc' },
@@ -138,7 +145,7 @@ export function WhereTheyLivePage() {
         {canEdit ? (
           <div className="flex flex-wrap gap-2">
             <Button size="sm" variant="secondary" onClick={() => setMoveForm({ move: null })}>Move into care</Button>
-            {openStay ? null : <Button size="sm" onClick={() => setStayForm({ stay: null })}>Record a hospital stay</Button>}
+            {openStay ? null : <Button size="sm" onClick={() => setStayForm({ stay: null })}>Record a hospital or emergency visit</Button>}
           </div>
         ) : null}
       </div>
@@ -146,7 +153,7 @@ export function WhereTheyLivePage() {
       {nothingYet ? (
         <EmptyState
           says="Home, hospital stays and moves go here."
-          actionLabel="Record a hospital stay"
+          actionLabel="Record a hospital or emergency visit"
           onAction={() => setStayForm({ stay: null })}
           canAdd={canEdit}
           access={access}
@@ -181,11 +188,13 @@ export function WhereTheyLivePage() {
                 <thead>
                   <tr className="text-left text-xs text-muted border-b border-border">
                     <SortableTh label="Hospital" sortKey="stay_hospital" activeKey={stayDv.sortKey} dir={stayDv.sortDir} onToggle={stayDv.toggleSort} />
+                    <SortableTh label="Where" sortKey="stay_kind" activeKey={stayDv.sortKey} dir={stayDv.sortDir} onToggle={stayDv.toggleSort} />
                     <SortableTh label="Went in on" sortKey="stay_in" activeKey={stayDv.sortKey} dir={stayDv.sortDir} onToggle={stayDv.toggleSort} />
                     <SortableTh label="Left on" sortKey="stay_out" activeKey={stayDv.sortKey} dir={stayDv.sortDir} onToggle={stayDv.toggleSort} />
                     <SortableTh label="Ward" sortKey="stay_ward" activeKey={stayDv.sortKey} dir={stayDv.sortDir} onToggle={stayDv.toggleSort} />
                     <SortableTh label="Treating team" sortKey="stay_team" activeKey={stayDv.sortKey} dir={stayDv.sortDir} onToggle={stayDv.toggleSort} />
                     <SortableTh label="Why" sortKey="stay_why" activeKey={stayDv.sortKey} dir={stayDv.sortDir} onToggle={stayDv.toggleSort} />
+                    <SortableTh label="What for" sortKey="stay_for" activeKey={stayDv.sortKey} dir={stayDv.sortDir} onToggle={stayDv.toggleSort} />
                     {canEdit ? <th className="px-3 py-2 text-right">Actions</th> : null}
                   </tr>
                 </thead>
@@ -193,11 +202,17 @@ export function WhereTheyLivePage() {
                   {stayDv.view.map((s) => (
                     <tr key={s.id} {...stayPanel.rowProps(s.id)} className={`border-b border-border last:border-0 align-top ${RECORD_ROW_CLASS}`}>
                       <td className="px-3 py-2 font-medium text-ink">{s.hospital?.name ?? 'Hospital'}</td>
+                      <td className="px-3 py-2">{stayKindLabel(s.visit_kind)}</td>
                       <td className="px-3 py-2 whitespace-nowrap">{formatDateOnly(s.admitted_on)}</td>
                       <td className="px-3 py-2 whitespace-nowrap">{s.discharged_on ? formatDateOnly(s.discharged_on) : <span className="text-amber-700 dark:text-amber-300">Still there</span>}</td>
                       <td className="px-3 py-2">{s.ward ?? ''}</td>
                       <td className="px-3 py-2">{s.treating_team ?? ''}</td>
                       <td className="px-3 py-2 text-muted">{s.reason ?? ''}</td>
+                      <td className="px-3 py-2">
+                        {s.condition ? (
+                          <Link to={`/app/${profile.id}/conditions?record=${s.condition.id}`} className={CONTACT_LINK}>{s.condition.name}</Link>
+                        ) : null}
+                      </td>
                       {canEdit ? (
                         <td className="px-3 py-2 text-right whitespace-nowrap space-x-1">
                           {!s.discharged_on ? (

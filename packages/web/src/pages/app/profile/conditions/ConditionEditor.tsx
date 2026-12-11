@@ -1,7 +1,7 @@
 import { CONDITION_CATEGORIES, CONDITION_SEVERITIES, CONDITION_STATUSES, CONDITION_TYPES, EXPECTED_DURATIONS } from '../../../../lib/care';
 import { inputClass } from './shared';
 import { useEffect, useState } from 'react';
-import { useMutation, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../../../api/client';
 import { Button } from '../../../../components/ui/Button';
 import { Input } from '../../../../components/ui/Input';
@@ -45,6 +45,12 @@ export function ConditionEditor({
   const [isContagious, setIsContagious] = useState(condition?.is_contagious ?? false);
   const [isolationRequired, setIsolationRequired] = useState(condition?.isolation_required ?? false);
   const [region, setRegion] = useState(condition?.region ?? '');
+  const [partOf, setPartOf] = useState(condition?.related_condition_id ?? '');
+  const { data: onFile } = useQuery({
+    queryKey: ['conditions', profileId],
+    queryFn: () => api.get<{ conditions: MedicalCondition[] }>(`/care-profiles/${profileId}/conditions`),
+  });
+  const partOfChoices = (onFile?.conditions ?? []).filter((c) => c.id !== condition?.id);
   const [managedRows, setManagedRows] = useState<ManagedRow[]>([]);
   const [treating, setTreating] = useState<PickedContact>(pickedFrom(condition?.treating ?? null));
   const [error, setError] = useState('');
@@ -66,6 +72,7 @@ export function ConditionEditor({
     setIsContagious(condition.is_contagious ?? false);
     setIsolationRequired(condition.isolation_required ?? false);
     setRegion(condition.region ?? '');
+    setPartOf(condition.related_condition_id ?? '');
     setManagedRows([]);
   }, [condition]);
 
@@ -89,6 +96,7 @@ export function ConditionEditor({
         is_contagious: isContagious,
         isolation_required: isolationRequired,
         region: region.trim() || null,
+        related_condition_id: partOf || null,
         // Who treats it, picked or named.
         ...changedContactFieldsAs('treating', pickedFrom(condition?.treating ?? null), treating),
       };
@@ -243,6 +251,18 @@ export function ConditionEditor({
                 <span className="text-sm text-ink">Isolation required</span>
               </label>
             </>
+          ) : null}
+          {partOfChoices.length ? (
+            <label className="block">
+              <span className="block text-sm font-medium text-ink mb-1">Part of</span>
+              <select className={inputClass} value={partOf} onChange={(e) => setPartOf(e.target.value)}>
+                <option value="">Nothing else on file</option>
+                {partOfChoices.map((c) => (
+                  <option key={c.id} value={c.id}>{c.name}</option>
+                ))}
+              </select>
+              <span className="block text-xs text-muted mt-1">Such as a fall caused by dizzy spells. Its care then counts toward that illness too.</span>
+            </label>
           ) : null}
           {(category === 'injury' || showIllnessFields) ? (
             <Input

@@ -1,3 +1,4 @@
+import { buildCareSoFar } from '../services/careSoFar';
 import { Router } from 'express';
 import { contactSummaries, contactSummary, resolveContactInput } from '../services/professionals';
 import { z } from 'zod';
@@ -280,6 +281,10 @@ conditionsRouter.get('/', requireAuth, async (req, res) => {
     docsByCondition.set(key, arr);
   }
 
+  // Everything being done about each illness, gathered once: visits, tests,
+  // hospital and emergency visits, and what is still being arranged.
+  const care = await buildCareSoFar(conditions as Array<{ id: string; care_profile_id: string; started_on: string | null; created_at: string; resolved_on: string | null }>);
+  const nameById = new Map(conditions.map((c) => [c.id as string, c.name as string]));
   const treating = await contactSummaries(db, conditions.map((c) => c.treating_provider_id as string | null), req.params['id'] as string);
   res.json({
     conditions: conditions.map((c) =>
@@ -295,6 +300,10 @@ conditionsRouter.get('/', requireAuth, async (req, res) => {
         log_entries: logByCondition.get(c.id) ?? [],
         appointments: apptsByCondition.get(c.id) ?? [],
         documents: docsByCondition.get(c.id) ?? [],
+        care: care.get(c.id) ?? null,
+        related_condition: c.related_condition_id && nameById.has(c.related_condition_id)
+          ? { id: c.related_condition_id, name: nameById.get(c.related_condition_id) }
+          : null,
       })
     ),
   });
@@ -328,6 +337,8 @@ const conditionSchema = z.object({
   diagnosis_date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable(),
   diagnosing_provider: z.string().max(255).optional().nullable(),
   diagnosis_document_id: z.union([z.string().uuid(), z.null()]).optional(),
+  // Another illness this one is part of, such as the dizzy spells behind a fall.
+  related_condition_id: z.union([z.string().uuid(), z.null()]).optional(),
   // Who treats it: a contact picked by id, or a new name filed in Contacts.
   treating_provider_id: z.string().uuid().optional().nullable(),
   treating_name: z.string().trim().max(255).optional().nullable(),
@@ -395,6 +406,11 @@ const conditionValidationError = (err: z.ZodError): string => {
   return first && first.path.length > 0 ? `Check the ${first.path.join('.')} field: ${first.message}` : 'Invalid request';
 };
 
+/** Whether a condition is this person's. */
+async function ownCondition(conditionId: string, profileId: string): Promise<boolean> {
+  return !!(await db('medical_conditions').where({ id: conditionId, care_profile_id: profileId }).first('id'));
+}
+
 conditionsRouter.post('/', requireAuth, async (req, res) => {
   const parsed = conditionSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -406,6 +422,10 @@ conditionsRouter.post('/', requireAuth, async (req, res) => {
   const who = await treatingColumns(parsed.data, req.params['id'] as string);
   if ('error' in who) {
     res.status(400).json({ error: who.error, code: 'VALIDATION_ERROR' });
+    return;
+  }
+  if (parsed.data.related_condition_id && !(await ownCondition(parsed.data.related_condition_id, req.params['id'] as string))) {
+    res.status(400).json({ error: 'The illness it is part of was not found. Choose it again.', code: 'VALIDATION_ERROR' });
     return;
   }
   const catalogueId = await resolveConditionCatalogueId(parsed.data.name, req.account!.id);
@@ -435,6 +455,12 @@ conditionsRouter.patch('/:conditionId', requireAuth, async (req, res) => {
   if ('error' in who) {
     res.status(400).json({ error: who.error, code: 'VALIDATION_ERROR' });
     return;
+  }
+  if (parsed.data.related_condition_id) {
+    if (parsed.data.related_condition_id === req.params['conditionId'] || !(await ownCondition(parsed.data.related_condition_id, req.params['id'] as string))) {
+      res.status(400).json({ error: 'Choose a different illness for it to be part of.', code: 'VALIDATION_ERROR' });
+      return;
+    }
   }
   const catalogueId = parsed.data.name
     ? await resolveConditionCatalogueId(parsed.data.name, req.account!.id)

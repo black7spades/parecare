@@ -17,7 +17,9 @@ import { ForwardNotesModal, ForwardedText, type SentForward, pickedItems } from 
 import type { NextStep } from '../../../lib/nextSteps';
 import { MedicationForm } from './medications/MedicationForm';
 import { UploadDocumentModal } from './DocumentsPage';
-import { SELF_RELATIONSHIP, personKey, type AppointmentQuestion, type CircleMember, type ContactSummary, type Task } from '../../../lib/care';
+import { SELF_RELATIONSHIP, personKey, type AppointmentQuestion, type CircleMember, type ContactSummary, type MedicalCondition, type Task } from '../../../lib/care';
+import { isCurrentHealthCondition } from './CurrentHealthSection';
+import { guessIllness as guessIllnessFor } from '../../../components/IllnessChoice';
 import { RecordPanel } from '../../../components/record/RecordPanel';
 import { RECORD_ROW_CLASS, useRecordPanel } from '../../../components/record/useRecordPanel';
 import { useHiddenIds, useUndoStore } from '../../../stores/undo';
@@ -1279,6 +1281,7 @@ export function AppointmentFields({
   errors = {},
   dateOptional = false,
   waitsOnTask = false,
+  guessIllness: guessIllnessOn = false,
 }: {
   profileId: string;
   value: AppointmentDraft;
@@ -1291,6 +1294,8 @@ export function AppointmentFields({
   dateOptional?: boolean;
   /** Booked from a task: that task stays open until the date is known. */
   waitsOnTask?: boolean;
+  /** A new booking with no illness chosen: pick the likeliest until someone chooses. */
+  guessIllness?: boolean;
 }) {
   const health = useHealthConfig();
   // Always on top of the latest form, so a change that lands late, such as
@@ -1316,6 +1321,20 @@ export function AppointmentFields({
     queryFn: () => api.get<{ conditions: { id: string; name: string }[] }>(`/care-profiles/${profileId}/conditions`),
   });
   const conditions = conditionData?.conditions ?? [];
+  // A new health visit belongs to the illness going on now: picked until
+  // someone chooses, and said on screen so a wrong guess is easy to change.
+  const [guessedId, setGuessedId] = useState<string | null>(null);
+  const [illnessTouched, setIllnessTouched] = useState(false);
+  useEffect(() => {
+    if (!guessIllnessOn || illnessTouched || !conditionData) return;
+    if (value.conditionId && value.conditionId !== guessedId) return;
+    const healthVisit = ['consultation', 'test', 'procedure', 'review', 'therapy'].includes(value.type || 'consultation');
+    const current = (conditionData.conditions as unknown as MedicalCondition[]).filter(isCurrentHealthCondition);
+    const guess = healthVisit ? guessIllnessFor(current, `${value.title} ${value.notes ?? ''}`, value.startDate || null) : null;
+    if ((guess ?? '') !== value.conditionId) set({ conditionId: guess ?? '' });
+    setGuessedId(guess);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [guessIllnessOn, illnessTouched, conditionData, value.title, value.type, value.startDate, value.conditionId]);
   const { data: peopleData } = usePickablePeople(profileId);
   const people = peopleData?.people ?? [];
   const { data: apptData } = useQuery({
@@ -1399,14 +1418,23 @@ export function AppointmentFields({
         </div>
         <label className="block">
           <span className="block text-sm font-medium text-ink mb-1">What is it for</span>
-          <select className={inputClass} value={value.conditionId} onChange={(e) => set({ conditionId: e.target.value })}>
+          <select
+            className={inputClass}
+            value={value.conditionId}
+            onChange={(e) => {
+              setIllnessTouched(true);
+              set({ conditionId: e.target.value });
+            }}
+          >
             <option value="">Not for a particular condition</option>
             {conditions.map((c) => (
               <option key={c.id} value={c.id}>{c.name}</option>
             ))}
           </select>
           <span className="block text-xs text-muted mt-1">
-            Ties this appointment to that condition's tracking, and marks it on the calendar.
+            {guessedId && value.conditionId === guessedId && !illnessTouched
+              ? `Filed under ${conditions.find((c) => c.id === guessedId)?.name ?? 'the likeliest illness'}, the likeliest match. Choose another if that is wrong.`
+              : "Ties this appointment to that condition's tracking, and marks it on the calendar."}
           </span>
         </label>
         <ContactPicker
@@ -1707,7 +1735,7 @@ export function AppointmentEditor({
   return (
     <Modal open onClose={onClose} title={isNew ? 'Add appointment' : !waitingToBook(appointment) ? `Edit ${appointment.title}` : `Book ${appointment.title}`} wide>
       <div className="space-y-4">
-        <AppointmentFields profileId={profileId} value={draft} onChange={setDraft} errors={errors} dateOptional={!requireDate} waitsOnTask={isNew && !!fromReminderId} />
+        <AppointmentFields profileId={profileId} value={draft} onChange={setDraft} errors={errors} dateOptional={!requireDate} waitsOnTask={isNew && !!fromReminderId} guessIllness={isNew && !initialConditionId && !fromReminderId} />
         {error ? <p className="text-sm text-red-600">{error}</p> : null}
         {tried && !draftIsBookable(draft, requireDate) ? (
           <p className="text-sm text-red-600" role="alert">{missingSentence(appointmentDraftErrors(draft, requireDate))}</p>

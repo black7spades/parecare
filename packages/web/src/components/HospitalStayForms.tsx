@@ -12,6 +12,7 @@ import { noticeFiled, refreshContacts } from '../stores/notice';
 import { formatDateOnly, todayDateOnly } from '../lib/datetime';
 import type { CareDocument, CircleMember } from '../lib/care';
 import type { HospitalStay } from '../lib/lifeEvents';
+import { IllnessChoice, illnessFrom, illnessMissing, illnessPayload, unsetIllness, type IllnessChoiceValue } from './IllnessChoice';
 
 /** Everything that shows a stay or what pauses while one is open. */
 export function invalidateStays(queryClient: ReturnType<typeof useQueryClient>, profileId: string) {
@@ -23,6 +24,9 @@ export function invalidateStays(queryClient: ReturnType<typeof useQueryClient>, 
     ['pare-attention'],
     ['notifications'],
     ['documents', profileId],
+    ['conditions', profileId],
+    ['overview-summaries', profileId],
+    ['pare-health-alerts'],
   ]) {
     void queryClient.invalidateQueries({ queryKey: key });
   }
@@ -53,6 +57,8 @@ export function HospitalStayModal({
   const [ward, setWard] = useState(stay?.ward ?? '');
   const [team, setTeam] = useState(stay?.treating_team ?? '');
   const [reason, setReason] = useState(stay?.reason ?? '');
+  const [kind, setKind] = useState<'' | 'emergency' | 'admitted'>(stay?.visit_kind ?? '');
+  const [illness, setIllness] = useState<IllnessChoiceValue>(stay ? illnessFrom(stay.medical_condition_id) : unsetIllness);
   const [missing, setMissing] = useState('');
   const [error, setError] = useState('');
 
@@ -64,7 +70,11 @@ export function HospitalStayModal({
         ward: ward.trim() || null,
         treating_team: team.trim() || null,
         reason: reason.trim() || null,
-        ...(stay ? { discharged_on: discharged || null } : {}),
+        visit_kind: kind || null,
+        ...illnessPayload(illness),
+        // A new stay sends its leaving day only when there is one: an
+        // emergency visit is often home the same day.
+        ...(stay ? { discharged_on: discharged || null } : discharged ? { discharged_on: discharged } : {}),
       };
       return stay
         ? api.patch<{ stay: HospitalStay }>(`/care-profiles/${profileId}/hospital-stays/${stay.id}`, body)
@@ -84,7 +94,7 @@ export function HospitalStayModal({
   });
 
   return (
-    <Modal open onClose={onClose} title={stay ? 'Change the hospital stay' : 'Record a hospital stay'} wide>
+    <Modal open onClose={onClose} title={stay ? 'Change the hospital visit' : 'Record a hospital or emergency visit'} wide>
       <form
         className="space-y-4"
         onSubmit={(e) => {
@@ -94,6 +104,12 @@ export function HospitalStayModal({
           if (!admitted) {
             setMissing('Say which day they went in, then save.');
             document.getElementById('stay-admitted')?.focus();
+            return;
+          }
+          const illnessProblem = illnessMissing(illness);
+          if (illnessProblem) {
+            setMissing(illnessProblem);
+            document.getElementById('stay-illness-new-name')?.focus();
             return;
           }
           if (hospital.adding && !hospital.name.trim()) {
@@ -107,19 +123,57 @@ export function HospitalStayModal({
       >
         <p className="text-sm text-muted">While the stay is open, medicine reminders pause. The hospital gives the medicines.</p>
         <FacilityPicker id="stay-hospital" only="hospital" profileId={profileId} label="Hospital" addLabel="Add a hospital" placeholder="e.g. Box Hill Hospital" value={hospital} onChange={setHospital} />
+        <fieldset>
+          <legend className="block text-sm font-medium text-ink mb-1">Where</legend>
+          <div className="flex flex-wrap gap-x-5 gap-y-1">
+            <label className="flex items-center gap-2 text-sm text-ink">
+              <input
+                type="radio"
+                name="stay-kind"
+                className="h-4 w-4 border-border text-primary focus:ring-primary"
+                checked={kind === 'emergency'}
+                onChange={() => {
+                  setKind('emergency');
+                  // Most emergency visits are home the same day.
+                  if (!stay && !discharged) setDischarged(admitted);
+                }}
+              />
+              Emergency department
+            </label>
+            <label className="flex items-center gap-2 text-sm text-ink">
+              <input
+                type="radio"
+                name="stay-kind"
+                className="h-4 w-4 border-border text-primary focus:ring-primary"
+                checked={kind === 'admitted'}
+                onChange={() => setKind('admitted')}
+              />
+              Admitted to a ward
+            </label>
+          </div>
+        </fieldset>
         <div className="grid gap-3 sm:grid-cols-2">
           <Input id="stay-admitted" label="Went in on" type="date" value={admitted} onChange={(e) => setAdmitted(e.target.value)} />
-          {stay ? <Input id="stay-discharged" label="Left hospital on" type="date" value={discharged} onChange={(e) => setDischarged(e.target.value)} hint="Leave empty while they are still there." /> : null}
+          <Input id="stay-discharged" label="Left hospital on" type="date" value={discharged} onChange={(e) => setDischarged(e.target.value)} hint="Leave empty while they are still there." />
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <Input id="stay-ward" label="Ward" value={ward} onChange={(e) => setWard(e.target.value)} placeholder="e.g. Ward 5 West" />
           <Input id="stay-team" label="Treating team" value={team} onChange={(e) => setTeam(e.target.value)} placeholder="e.g. General medicine" />
         </div>
         <Textarea id="stay-reason" label="Why they went in" rows={2} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. A fall at home" />
+        <IllnessChoice
+          profileId={profileId}
+          idPrefix="stay-illness"
+          legend="What was it for"
+          value={illness}
+          onChange={setIllness}
+          contextText={`${reason} ${ward} ${team}`}
+          onDay={admitted || null}
+        />
         {error ? <p className="text-sm text-red-600" role="alert">{error}</p> : null}
         <div className="flex justify-end gap-2">
           <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
-          <Button type="submit" loading={save.isPending}>{stay ? 'Save' : 'Record the stay'}</Button>
+          <Button type="submit" loading={save.isPending}>{stay ? 'Save' : 'Record the visit'}</Button>
         </div>
         {missing ? <p className="text-sm text-red-600 text-right" role="alert">{missing}</p> : null}
       </form>

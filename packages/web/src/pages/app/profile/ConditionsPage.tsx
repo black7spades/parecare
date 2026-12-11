@@ -66,6 +66,7 @@ const SORTS: DataSort<MedicalCondition>[] = [
     label: 'Why it resolved',
     compare: (a, b) => byText(resolutionReasonLabel(a.resolution_reason), resolutionReasonLabel(b.resolution_reason)),
   },
+  { key: 'part_of', label: 'Part of', compare: (a, b) => byText(a.related_condition?.name, b.related_condition?.name) },
   { key: 'codes', label: 'Codes', defaultDir: 'desc', compare: (a, b) => (a.codes?.length ?? 0) - (b.codes?.length ?? 0) },
   { key: 'treatments', label: 'Treatments', defaultDir: 'desc', compare: (a, b) => treatmentCount(a) - treatmentCount(b) },
 ];
@@ -164,6 +165,7 @@ export function ConditionsPage() {
         c.notes,
         resolutionReasonLabel(c.resolution_reason),
         c.resolution_notes,
+        c.related_condition?.name,
       ]
         .filter(Boolean)
         .join(' '),
@@ -283,6 +285,7 @@ export function ConditionsPage() {
                 <SortableTh label="Started" sortKey="started_on" activeKey={dv.sortKey} dir={dv.sortDir} onToggle={dv.toggleSort} />
                 <SortableTh label="Resolved" sortKey="resolved_on" activeKey={dv.sortKey} dir={dv.sortDir} onToggle={dv.toggleSort} className="hidden md:table-cell" />
                 <SortableTh label="Why it resolved" sortKey="resolution_reason" activeKey={dv.sortKey} dir={dv.sortDir} onToggle={dv.toggleSort} className="hidden lg:table-cell" />
+                <SortableTh label="Part of" sortKey="part_of" activeKey={dv.sortKey} dir={dv.sortDir} onToggle={dv.toggleSort} className="hidden lg:table-cell" />
                 <SortableTh label="Codes" sortKey="codes" activeKey={dv.sortKey} dir={dv.sortDir} onToggle={dv.toggleSort} className="hidden lg:table-cell" />
                 <SortableTh label="Treatments" sortKey="treatments" activeKey={dv.sortKey} dir={dv.sortDir} onToggle={dv.toggleSort} className="hidden lg:table-cell" />
                 {canEdit ? <th className="px-3 py-2 text-right">Actions</th> : null}
@@ -329,6 +332,7 @@ export function ConditionsPage() {
                     <td className="px-3 py-2 text-ink whitespace-nowrap">{fmtDate(c.started_on)}</td>
                     <td className="px-3 py-2 text-ink whitespace-nowrap hidden md:table-cell">{fmtDate(c.resolved_on)}</td>
                     <td className="px-3 py-2 text-ink hidden lg:table-cell">{resolutionReasonLabel(c.resolution_reason)}</td>
+                    <td className="px-3 py-2 text-ink hidden lg:table-cell">{c.related_condition?.name ?? ''}</td>
                     <td className="px-3 py-2 hidden lg:table-cell">
                       {(c.codes ?? []).map((code) => (
                         <span key={code.id} className="badge bg-surface-2 text-ink text-xs mr-1 mb-1" title={codeSystemLabel(code.system)}>
@@ -462,6 +466,7 @@ export function ConditionsPage() {
               { label: 'Resolved', value: fmtDate(c.resolved_on) },
               { label: 'Why it resolved', value: resolutionReasonLabel(c.resolution_reason) },
               { label: 'What happened', value: c.resolution_notes },
+              { label: 'Part of', value: c.related_condition?.name ?? null },
               { label: 'Expected duration', value: expectedDurationLabel(c.expected_duration) },
               { label: 'Permanent', value: yes(c.is_permanent) },
               { label: 'Contagious', value: yes(c.is_contagious) },

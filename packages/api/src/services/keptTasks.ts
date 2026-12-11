@@ -21,7 +21,7 @@ export interface KeptTask {
   /** A built-in next step kind, by its key. */
   kind_key?: string | null;
   /** Columns that tie the task to its record. */
-  links?: { asset_id?: string | null; funding_plan_id?: string | null };
+  links?: { asset_id?: string | null; funding_plan_id?: string | null; medical_condition_id?: string | null };
 }
 
 export async function keepTask(

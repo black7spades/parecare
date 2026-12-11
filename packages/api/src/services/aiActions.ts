@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { conditionByName, guessCondition } from './conditionFiling';
+
 import { addAllergy, confirmNoAllergies, severityFrom, SEVERITY_LABELS, type AllergySeverity } from './allergies';
 import { IDENTIFIER_LABELS, saveIdentifiers, type IdentifierInput } from './identifiers';
 import { zodToJsonSchema } from 'zod-to-json-schema';
@@ -55,6 +57,9 @@ import { ownershipFrom, syncEquipmentTasks } from './equipment';
 import { changeCarePhase } from './journeys';
 import { itemByTitle } from './journeyItems';
 import { changeOverviewCard, OVERVIEW_CHANGES } from './overviewLayout';
+
+/** Kinds of visit that are about someone's health, so may belong to an illness. */
+const HEALTH_VISIT_TYPES = new Set(['consultation', 'test', 'procedure', 'review', 'therapy']);
 
 /**
  * Actions the assistant can carry out on the user's behalf: logging a care
@@ -328,6 +333,8 @@ const addConditionSchema = z.object({
   // Who treats it: a contact by name, filed in Contacts when new.
   treated_by: z.string().max(255).optional().nullable(),
   treated_by_type: providerTypeField.optional().nullable(),
+  // Another illness on file this one is part of, by name.
+  part_of: z.string().max(255).optional().nullable(),
 });
 
 // Change a condition already on file, found by its exact name.
@@ -339,6 +346,8 @@ const updateConditionSchema = z.object({
   severity: z.enum(CONDITION_SEVERITIES).optional().nullable(),
   status: z.enum(CONDITION_STATUSES).optional().nullable(),
   notes: z.string().optional().nullable(),
+  // Another illness on file this one is part of, by name; empty to take it off.
+  part_of: z.string().max(255).optional().nullable(),
 });
 
 // Add to a condition's own tracking log: how the sprained ankle is going,
@@ -2101,8 +2110,11 @@ async function executeOne(
       // instance, same as adding it by hand.
       const catalogueId = await resolveConditionCatalogueId(name, account.id).catch(() => null);
       const treating = await namedContact(profileId, action.treated_by, action.treated_by_type, 'specialist');
+      const partOf = await conditionByName(db, profileId, action.part_of);
+      const partNote = action.part_of && !partOf ? ` No illness called "${action.part_of}" is on file, so it stands on its own.` : '';
       const [conditionRow] = await db('medical_conditions')
         .insert({
+          related_condition_id: partOf,
           care_profile_id: profileId,
           condition_catalogue_id: catalogueId,
           treating_provider_id: treating.id,
@@ -2116,7 +2128,7 @@ async function executeOne(
         .returning('id');
       await audit(profileId, account.id, 'conditions', `added condition ${name}`, conditionRow?.id);
       await linkSource('conditions', conditionRow?.id);
-      return `Added the condition ${name}${action.category ? ` (${action.category.replace(/_/g, ' ')})` : ''}.${treating.note}`;
+      return `Added the condition ${name}${action.category ? ` (${action.category.replace(/_/g, ' ')})` : ''}.${treating.note}${partNote}`;
     }
     case 'update_condition': {
       const condition = await db('medical_conditions')
@@ -2134,6 +2146,11 @@ async function executeOne(
       if (action.severity !== undefined) patch['severity'] = action.severity;
       if (action.status !== undefined && action.status) patch['status'] = action.status;
       if (action.notes !== undefined) patch['notes'] = action.notes;
+      if (action.part_of !== undefined) {
+        const partOf = await conditionByName(db, profileId, action.part_of);
+        if (action.part_of?.trim() && (!partOf || partOf === condition.id)) return `${CLARIFY_MARK} I could not find another illness called "${action.part_of}". Which one is ${condition.name} part of?`;
+        patch['related_condition_id'] = partOf;
+      }
       if (Object.keys(patch).length === 0) return `Nothing to change for ${condition.name}.`;
       await db('medical_conditions').where({ id: condition.id }).update({ ...patch, updated_at: db.fn.now() });
       await audit(profileId, account.id, 'conditions', `updated ${condition.name}`, condition.id);
@@ -2829,6 +2846,22 @@ async function executeOne(
       const waiting = step
         ? ((await db('appointments').where({ care_profile_id: profileId, from_reminder_id: step.id }).whereNull('starts_at').first('id')) as { id: string } | undefined)
         : undefined;
+      // No illness named: the next step's illness, else the one it most
+      // likely belongs to, so the visit joins that illness's care so far.
+      if (extras.input.medical_condition_id === undefined && !waiting && action.for_condition == null) {
+        const stepCondition = step
+          ? ((await db('reminders as r')
+              .leftJoin('appointments as a', 'a.id', 'r.appointment_id')
+              .where('r.id', step.id)
+              .first(db.raw('coalesce(r.medical_condition_id, a.medical_condition_id) as id'))) as { id: string | null } | undefined)?.id ?? null
+          : null;
+        const guessed =
+          stepCondition ??
+          (HEALTH_VISIT_TYPES.has(action.appointment_type)
+            ? await guessCondition(db, profileId, { text: `${action.title} ${action.notes ?? ''} ${action.with_type ?? ''}`, on: startsAt ? startsAt.toISOString() : null })
+            : null);
+        if (guessed) extras.input.medical_condition_id = guessed;
+      }
       const input: AppointmentInput = {
         title: action.title,
         appointment_type: action.appointment_type,

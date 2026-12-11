@@ -1,5 +1,6 @@
 import { db } from '../config/database';
 import { contactSummaries, type ContactSummary } from './professionals';
+import { buildCareSoFar } from './careSoFar';
 
 /**
  * Health alerts: the "this has gone on long enough, talk to the GP" nudges.
@@ -83,6 +84,12 @@ export interface HealthAlert {
   symptoms: HealthAlertSymptom[];
   /** The profile's GP, when one is linked. */
   gp: HealthAlertGp | null;
+  /** The last visit or hospital day for this illness, when there was one. */
+  last_seen_at: string | null;
+  /** True when the symptoms have climbed above where they were at that visit. */
+  worse_since_seen: boolean;
+  /** Something already being arranged for it, such as a specialist not booked yet. Named instead of the GP. */
+  waiting_on: { title: string; provider_name: string | null; since: string } | null;
 }
 
 /**
@@ -110,6 +117,26 @@ export function isCurrentHealthCondition(c: {
 }
 
 const dayMs = 24 * 60 * 60 * 1000;
+
+/**
+ * How long a visit for the illness keeps its health alert quiet. Care is
+ * moving: the person has been seen, so telling them to see the GP would only
+ * tell them to do what they have just done.
+ */
+export const SEEN_QUIET_DAYS = 14;
+
+/**
+ * The severity a symptom had at a moment: the last reading at or before it,
+ * or null when the symptom was not being tracked yet.
+ */
+function severityAt(course: Array<{ severity: number; recorded_at: Date | string }>, at: number): number | null {
+  let found: number | null = null;
+  for (const r of course) {
+    if (new Date(r.recorded_at).getTime() <= at) found = r.severity;
+    else break;
+  }
+  return found;
+}
 
 const toIso = (v: Date | string): string => (v instanceof Date ? v.toISOString() : new Date(v).toISOString());
 
@@ -211,7 +238,46 @@ export async function gatherHealthAlerts(
     symptomsByCondition.set(s.condition_id, arr);
   }
 
+  // What is already being done about each illness: visits, bookings,
+  // hospital and the steps still being arranged.
+  const care = await buildCareSoFar(conditions);
   const now = Date.now();
+
+  /**
+   * Whether care is moving for this illness, which keeps the alert quiet:
+   * seen in the last fortnight, or a visit booked ahead. Either way the alert
+   * comes back the moment a symptom is worse than it was at the last visit.
+   */
+  const careState = (conditionId: string, watched: typeof symptoms) => {
+    const cs = care.get(conditionId);
+    const lastSeen = cs?.last_seen_at ? new Date(cs.last_seen_at).getTime() : null;
+    const seenRecently = lastSeen !== null && now - lastSeen <= SEEN_QUIET_DAYS * dayMs;
+    const bookedAhead = (cs?.visits_ahead.length ?? 0) > 0;
+    // Worse only matters while care would otherwise keep the alert quiet;
+    // past that window the alert is back in its usual form anyway.
+    const worse =
+      (seenRecently || bookedAhead) &&
+      lastSeen !== null &&
+      watched.some((s) => {
+        const then = severityAt(readingsBySymptom.get(s.id) ?? [], lastSeen);
+        // Not tracked at the visit: new since then, so it was not seen.
+        return then === null ? new Date(s.noted_at).getTime() > lastSeen : s.severity > then;
+      });
+    // A specialist or booking being arranged is named instead of the GP:
+    // an appointment not booked yet first, then a booking next step.
+    const waits = cs?.waits ?? [];
+    const wait =
+      waits.find((w) => w.source === 'appointment') ??
+      waits.find((w) => w.kind_key === 'referral' || w.kind_key === 'follow_up') ??
+      null;
+    return {
+      quiet: (seenRecently || bookedAhead) && !worse,
+      worse,
+      lastSeenAt: cs?.last_seen_at ?? null,
+      waitingOn: wait ? { title: wait.title, provider_name: wait.provider_name, since: wait.since } : null,
+    };
+  };
+
   const alerts: HealthAlert[] = [];
   for (const c of conditions) {
     const profileName = nameByProfile.get(c.care_profile_id) ?? '';
@@ -228,10 +294,13 @@ export async function gatherHealthAlerts(
       const since = highSince.get(s.id);
       return since !== undefined && now - since >= PERSISTENT_DAYS * dayMs;
     });
-    if (persistent.length > 0) {
+    const persistentState = persistent.length > 0 ? careState(c.id, persistent) : null;
+    if (persistent.length > 0 && persistentState && !persistentState.quiet) {
       const since = Math.min(...persistent.map((s) => highSince.get(s.id)!));
+      // Worse after a visit is a new episode: an earlier dismissal does not hide it.
+      const afterVisit = persistentState.worse && persistentState.lastSeenAt ? `:after:${persistentState.lastSeenAt.slice(0, 10)}` : '';
       alerts.push({
-        key: `health_alert:persistent_symptoms:${c.id}:${new Date(since).toISOString().slice(0, 10)}`,
+        key: `health_alert:persistent_symptoms:${c.id}:${new Date(since).toISOString().slice(0, 10)}${afterVisit}`,
         profile_id: c.care_profile_id,
         profile_name: profileName,
         kind: 'persistent_symptoms',
@@ -243,13 +312,17 @@ export async function gatherHealthAlerts(
         days: Math.floor((now - since) / dayMs),
         symptoms: persistent.map((s) => ({ id: s.id, name: s.name, severity: s.severity })),
         gp,
+        last_seen_at: persistentState.lastSeenAt,
+        worse_since_seen: persistentState.worse,
+        waiting_on: persistentState.worse ? null : persistentState.waitingOn,
       });
     }
 
     // 2. An injury still unresolved months after it happened.
     if (c.category === 'injury') {
       const startedAt = c.started_on ? new Date(c.started_on).getTime() : new Date(c.created_at).getTime();
-      if (now - startedAt >= INJURY_STALE_DAYS * dayMs) {
+      const injuryState = careState(c.id, []);
+      if (now - startedAt >= INJURY_STALE_DAYS * dayMs && !injuryState.quiet) {
         alerts.push({
           key: `health_alert:unresolved_injury:${c.id}`,
           profile_id: c.care_profile_id,
@@ -263,6 +336,9 @@ export async function gatherHealthAlerts(
           days: Math.floor((now - startedAt) / dayMs),
           symptoms: currentSymptoms,
           gp,
+          last_seen_at: injuryState.lastSeenAt,
+          worse_since_seen: false,
+          waiting_on: injuryState.waitingOn,
         });
       }
     }

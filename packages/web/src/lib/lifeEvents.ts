@@ -33,6 +33,11 @@ export interface HospitalStay {
   discharge_document: { id: string; label: string | null } | null;
   follow_up_task: TaskRef | null;
   plan_review_task: TaskRef | null;
+  /** The emergency department, or admitted to a ward. */
+  visit_kind: 'emergency' | 'admitted' | null;
+  medical_condition_id: string | null;
+  /** The illness it was filed under. */
+  condition: { id: string; name: string; resolved: boolean } | null;
 }
 
 /** The open stay, as the banner shows it. */
