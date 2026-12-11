@@ -42,10 +42,16 @@ together; never ship a fixed, unsortable table.
 The overview composes itself from cards; the layout never knows what a card
 contains.
 
-- **CardLayout** (`cards/CardLayout`) — draws a set of cards in the saved order,
-  owning only the chrome: position, folding, and the rearrange arrows.
+- **CardLayout** (`cards/CardLayout`) — draws a set of cards in the order it is
+  given, owning only the chrome: position and folding.
 - **CardShell** (`cards/CardShell`) — the box one card sits in: its heading,
-  fold control and move arrows. A card with nothing to say draws nothing.
+  fold control and an optional `action` for a card with choices of its own. A
+  card with nothing to say draws nothing.
+- **OverviewCardsSection** (`pages/account/OverviewCardsSection`) — the
+  Settings list that shows, hides and orders the overview cards by tickbox and
+  drag handle. The arrangement is saved on the account (`lib/overviewLayout`),
+  and Pare's `arrange_overview` action edits the same one. Cards are never
+  moved on the overview itself.
 - **registry** (`cards/registry`) — the declarative set of cards and each
   card's `shows(ctx)` predicate, so which cards appear is worked out from the
   record.

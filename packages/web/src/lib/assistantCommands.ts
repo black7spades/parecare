@@ -60,6 +60,18 @@ export const ASSISTANT_COMMANDS: AssistantCommand[] = [
     expand: (a) => `Mark this task as in progress: ${a}`,
   },
   {
+    name: 'hide',
+    hint: 'the overview card to hide',
+    description: 'Hide a card on the overview, e.g. /hide health spend',
+    expand: (a) => `Hide this card on my overview: ${a}`,
+  },
+  {
+    name: 'show',
+    hint: 'the overview card to bring back',
+    description: 'Show a hidden overview card again, e.g. /show health spend',
+    expand: (a) => `Show this card on my overview again: ${a}`,
+  },
+  {
     name: 'park',
     hint: 'what to leave for now, and when to look again',
     description: 'Park something for now, e.g. /park the ankle MRI, it feels fine, look again in March',

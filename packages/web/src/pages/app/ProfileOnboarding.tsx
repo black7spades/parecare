@@ -549,7 +549,7 @@ export function ProfileOnboarding({ profile, onDone }: { profile: CareProfile; o
         {step === 'poa' ? (
           <fieldset className="space-y-3 text-sm text-ink">
             <legend className="text-sm text-muted mb-1">
-              Someone allowed by law to make decisions for {self ? 'you' : firstName}. Who holds it?
+              Who is allowed by law to make decisions for {self ? 'you' : firstName}?
             </legend>
             {radio('setup-poa', poaWho === 'none', () => setPoaWho('none'), 'Nobody yet, or not sure')}
             {carerNamed ? radio('setup-poa', poaWho === 'carer', () => setPoaWho('carer'), carerNamed) : null}

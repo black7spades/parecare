@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../../api/client';
 import { Button } from '../../ui/Button';
-import { CardEmpty, CardShell, CardTrouble, CardWaiting, useCardSlot } from '../CardShell';
+import { CardEmpty, CardShell, CardTrouble, CardWaiting } from '../CardShell';
 import type { CardProps } from '../types';
 import { CONTACT_LINK } from '../../ContactStrip';
 import { AddVisitQuestion } from '../../AddVisitQuestion';
@@ -98,13 +98,15 @@ export function nextVisitTiming(data: NextVisitData | undefined): { leads: boole
 }
 
 export function NextVisitCard({ profileId, canEdit, careName }: CardProps) {
-  const slot = useCardSlot();
   const { data, isLoading, isError } = useNextVisit(profileId);
+  // The card turns over to show its own choices: what it shows, and when it
+  // moves to the top.
+  const [choosing, setChoosing] = useState(false);
 
   let body: ReactNode;
   if (isLoading) body = <CardWaiting />;
   else if (isError || !data) body = <CardTrouble what="The next visit" />;
-  else if (slot?.editView) body = <CardChoices profileId={profileId} settings={data.settings} careName={careName} />;
+  else if (choosing) body = <CardChoices profileId={profileId} settings={data.settings} careName={careName} />;
   else if (!data.visit) {
     body = (
       <CardEmpty says="No visits booked. Add an appointment and this card gets everything ready for it.">
@@ -119,7 +121,12 @@ export function NextVisitCard({ profileId, canEdit, careName }: CardProps) {
       <OneLine data={data} />
     );
   }
-  return <CardShell>{body}</CardShell>;
+  const action = data ? (
+    <Button variant="ghost" size="xs" onClick={() => setChoosing((v) => !v)}>
+      {choosing ? 'Done' : 'Change card'}
+    </Button>
+  ) : null;
+  return <CardShell action={action}>{body}</CardShell>;
 }
 
 const when = (iso: string) => format(new Date(iso), 'EEE d MMM, h:mm a');
@@ -426,7 +433,7 @@ const GROUPS: Array<{ heading: string; rows: Array<{ key: SectionKey; label: str
   },
 ];
 
-/** The card turned over in Edit view: what it shows, and when it leads. */
+/** The card turned over: what it shows, and when it leads. */
 function CardChoices({ profileId, settings, careName }: { profileId: string; settings: CardSettings; careName: string }) {
   const queryClient = useQueryClient();
   const [failed, setFailed] = useState('');
@@ -446,7 +453,7 @@ function CardChoices({ profileId, settings, careName }: { profileId: string; set
 
   return (
     <div className="space-y-4">
-      <p className="text-sm text-ink">Choose what this card shows for {careName}. Each choice saves as you pick it.</p>
+      <p className="text-sm text-ink">Each choice for {careName} saves as you pick it.</p>
       <label className="block space-y-1">
         <span className="text-sm text-ink">Move it to the top</span>
         <select

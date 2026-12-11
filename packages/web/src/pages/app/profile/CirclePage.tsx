@@ -1049,7 +1049,7 @@ function AddPersonModal({
         ) : null}
         {onFile.length > 0 ? (
           <div className="rounded-md border border-border p-3">
-            <p className="text-xs text-muted mb-2">Already in Contacts. Pick them to add them here without typing them in again.</p>
+            <p className="text-xs text-muted mb-2">Already in Contacts.</p>
             <ul className="space-y-1">
               {onFile.map((p) => (
                 <li key={p.id} className="flex items-center gap-2">

@@ -69,7 +69,7 @@ export function ProviderTypeField({
         widthClass="w-full"
         onPick={(name) => onChange(providerTypeValue(name))}
       />
-      <p className="mt-1 text-xs text-muted">Pick one, or type any other kind and it is added to the list.</p>
+      <p className="mt-1 text-xs text-muted">Type any other kind to add it to the list.</p>
     </div>
   );
 }

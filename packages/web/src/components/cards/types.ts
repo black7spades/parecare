@@ -55,4 +55,6 @@ export interface CardDefinition {
    * own data, so the card answers it itself by drawing nothing.
    */
   shows?: (ctx: CardContext) => boolean;
+  /** Draws its own tiles with no titled box, so there is nothing to fold. */
+  bare?: boolean;
 }

@@ -477,6 +477,8 @@ function AssistantPanel({ profileId }: { profileId: string | null }) {
       void queryClient.invalidateQueries({ queryKey: ['assistant-conversation'] });
       // Anything Pare logged or created should show up in the open pages too.
       void queryClient.invalidateQueries({ queryKey: ['care-profile', profileId] });
+      // Pare may have hidden, shown or moved an overview card.
+      void queryClient.invalidateQueries({ queryKey: ['overview-layout'] });
       // Pare may have recorded doses, which can clear an alert in the bell.
       refreshAfterDoses();
       for (const action of data.client_actions ?? []) {

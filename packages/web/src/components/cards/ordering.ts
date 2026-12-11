@@ -7,15 +7,16 @@ import type { Situation } from '../../lib/situation';
  * once care has ended. The registry order breaks ties, so only the cards the
  * situation speaks to actually move.
  *
- * A person's own arrangement, once they make one, is respected instead of this
- * (see OverviewPage): the first move snapshots the current order and that saved
- * order wins from then on. So an adaptive default and a saved arrangement never
- * fight each other.
+ * A person's own arrangement, once they make one in Settings or through Pare,
+ * is used instead of this (see OverviewPage), so an adaptive default and a
+ * saved arrangement never fight each other.
  */
 export function orderBySituation(keys: string[], situation: Situation | null, fresh: Set<string> = new Set(), access?: string): string[] {
   // Someone helping, not the owner, starts a shift: Before you start leads.
   const helper = access === 'contributor' || access === 'viewer';
   const rank = (key: string): number => {
+    // The four tiles stay on top unless somebody moves them.
+    if (key === 'glance') return -10;
     if (key === 'shift') return helper ? -5 : -0.7;
     if (situation?.acuity === 'unwell' && key === 'health') return -3;
     if (situation?.ended && key === 'poa') return -2;

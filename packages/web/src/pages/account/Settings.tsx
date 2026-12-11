@@ -9,6 +9,7 @@ import { Avatar } from '../../components/ui/Avatar';
 import { AvatarEditor } from '../../components/ui/AvatarEditor';
 import { ServicesTable } from '../../components/ServicesTable';
 import type { CountryResponse } from '../../lib/country';
+import { OverviewCardsSection } from './OverviewCardsSection';
 
 /**
  * One place for everything about the person signed in: their own details and
@@ -51,6 +52,7 @@ export function AccountSettings() {
       <YourDetails />
       <SignInAndSecurity />
       <CountryAndServices />
+      <OverviewCardsSection heading={<SectionHeading n={4} title="Your overview" />} />
     </div>
   );
 }
