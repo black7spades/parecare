@@ -541,7 +541,7 @@ export function AppointmentsPage() {
                   <td className="px-3 py-2 text-ink">
                     {waitingToBook(a) && canEdit ? (
                       <Button size="xs" variant="ghost" className="whitespace-nowrap" aria-label={`Book ${a.title}`} onClick={() => setEditing(a)}>
-                        Not booked yet, book it
+                        Book it
                       </Button>
                     ) : (
                       statusLabel(a.status)
@@ -599,7 +599,7 @@ export function AppointmentsPage() {
                 : !waitingToBook(current)
                   ? 'No date'
                   : canEdit
-                    ? <Button size="xs" variant="ghost" onClick={() => setEditing(current)}>Not booked yet, book it</Button>
+                    ? <Button size="xs" variant="ghost" onClick={() => setEditing(current)}>Book it</Button>
                     : 'Not booked yet',
             },
             { label: 'Ends', value: current.ends_at ? format(new Date(current.ends_at), 'HH:mm') : null },
@@ -622,7 +622,7 @@ export function AppointmentsPage() {
             {
               label: 'Status',
               value: waitingToBook(current) && canEdit
-                ? <Button size="xs" variant="ghost" onClick={() => setEditing(current)}>Not booked yet, book it</Button>
+                ? <Button size="xs" variant="ghost" onClick={() => setEditing(current)}>Book it</Button>
                 : statusLabel(current.status),
             },
             { label: 'Outcome', value: current.outcome ? (

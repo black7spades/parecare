@@ -93,6 +93,12 @@ Labels are verbs that say what will happen. "Dismiss", "Edit",
 "Ask Pare". Never vague or chatty labels like "Let's do it", "Go",
 "Sort it" that force the user to guess the outcome.
 
+**A button label is two words at most**, not counting a leading "+".
+"Park something", "Add medication", "Start again". Anything longer
+belongs in a heading or the helper text beside the button, never on it.
+A label made from the person's own data, such as a kind of next step
+they named, is the one exception.
+
 ## Emphasis and layout
 
 - At most one `primary` button per surface. If everything is important,
@@ -148,7 +154,7 @@ Before shipping any UI change, confirm:
 2. Link styling appears only on navigation, and uses `CONTACT_LINK`.
 3. At most one `primary` button is visible per surface.
 4. Every action label is a verb from the vocabulary table, or a new verb
-   that says exactly what happens.
+   that says exactly what happens, and is two words at most.
 5. Font sizes come from the typography scale.
 6. Destructive actions are `ghost-danger` or `danger` and irreversible
    ones have a confirmation step.
