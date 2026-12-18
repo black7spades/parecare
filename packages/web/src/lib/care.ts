@@ -726,8 +726,13 @@ export interface Task {
   claimed_by: string | null;
   claimed_at: string | null;
   claimed_by_name: string | null;
-  /** Someone is working on it. Separate from claiming it, and with no start date. */
+  /** Someone is working on it, or it is waiting on someone else. Separate from claiming it. */
   in_progress?: boolean;
+  /** When it went in progress; empty for tasks started before this was kept. */
+  in_progress_at?: string | null;
+  /** Set while it waits on someone else, with what it waits on. */
+  waiting_since?: string | null;
+  waiting_on?: string | null;
   co_owners: { id: string; display_name: string }[];
   /** Set when this task is a next step from an appointment. */
   appointment_id?: string | null;

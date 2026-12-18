@@ -12,6 +12,9 @@ import {
   enrichTasks,
   markTaskDone,
   mergeTasks,
+  setTaskStage,
+  TASK_STAGES,
+  type TaskStage,
   undoRound,
   type TaskRound,
   taskInputSchema,
@@ -207,6 +210,10 @@ remindersRouter.patch('/:reminderId', requireAuth, async (req, res) => {
     completion_reason: z.string().max(100).optional().nullable(),
     completion_note: z.string().max(240).optional().nullable(),
     in_progress: z.boolean().optional(),
+    // Where the task stands: not started, being worked on, or waiting on someone.
+    stage: z.enum(TASK_STAGES).optional(),
+    waiting_on: z.string().trim().max(255).optional().nullable(),
+    finish_by: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable(),
   }).safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: plainError, code: 'VALIDATION_ERROR' });
@@ -214,7 +221,9 @@ remindersRouter.patch('/:reminderId', requireAuth, async (req, res) => {
   }
   const profileId = String(req.params['id']);
   const taskId = String(req.params['reminderId']);
-  const { completed, sentiment, completion_reason, completion_note, in_progress, ...edits } = parsed.data;
+  const { completed, sentiment, completion_reason, completion_note, in_progress, stage: stageIn, waiting_on, finish_by, ...edits } = parsed.data;
+  // Older callers send in_progress on its own.
+  const stage: TaskStage | undefined = stageIn ?? (in_progress === undefined ? undefined : in_progress ? 'in_progress' : 'open');
 
   try {
     const done = await db.transaction(async (trx) => {
@@ -249,9 +258,9 @@ remindersRouter.patch('/:reminderId', requireAuth, async (req, res) => {
         // Reopening a parked or stopped step starts it again.
         await settleDecisions(trx, profileId, 'task', taskId, req.account!.id);
       }
-      // In progress is for open tasks; a task ticked off in the same change is done, not in progress.
-      if (in_progress !== undefined && completed !== true) {
-        await trx('reminders').where({ id: taskId, completed: false }).update({ in_progress });
+      // A stage is for open tasks; a task ticked off in the same change is done.
+      if (stage !== undefined && completed !== true) {
+        await setTaskStage(trx, { profileId, taskId, stage, waitingOn: waiting_on, finishBy: finish_by, timeZone: tzOf(req) });
       }
       if (Object.keys(update).length) await trx('reminders').where({ id: taskId }).update(update);
       return { ...result, round };
@@ -261,8 +270,14 @@ remindersRouter.patch('/:reminderId', requireAuth, async (req, res) => {
       return;
     }
     // Only the state changed: say so in the task's history in words.
-    if (in_progress !== undefined && completed === undefined && !Object.values(edits).some((v) => v !== undefined)) {
-      res.locals['auditEntries'] = [{ action: 'updated', entity_id: taskId, summary: in_progress ? 'Marked in progress' : 'No longer in progress' }];
+    if (stage !== undefined && completed === undefined && !Object.values(edits).some((v) => v !== undefined)) {
+      const summary =
+        stage === 'waiting'
+          ? `Waiting${waiting_on?.trim() ? ` on ${waiting_on.trim()}` : ''}${finish_by ? `, finish by ${new Date(`${finish_by}T00:00:00Z`).toLocaleDateString('en-GB', { timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric' })}` : ''}`.slice(0, 255)
+          : stage === 'in_progress'
+            ? 'Marked in progress'
+            : 'No longer in progress';
+      res.locals['auditEntries'] = [{ action: 'updated', entity_id: taskId, summary }];
     }
     res.json({ reminder: await oneTask(profileId, taskId), filed: done.filed, round: done.round });
   } catch (err) {

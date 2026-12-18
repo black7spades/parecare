@@ -142,6 +142,10 @@ export interface FundingPlan {
     overdue: boolean;
     all_day: boolean;
     completed: boolean;
+    /** Being chased, or waiting on the therapist. */
+    in_progress?: boolean;
+    waiting_since?: string | null;
+    waiting_on?: string | null;
     provider_name: string | null;
     provider_phone: string | null;
   }>;

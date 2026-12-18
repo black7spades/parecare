@@ -6,6 +6,20 @@ in the sidebar, which links on to the exact commit each build came from, so the
 record of updates stays traceable to source. Versions follow
 [semantic versioning](https://semver.org).
 
+## [0.69.0] - 2026-12-18
+
+### Added
+
+- **Waiting, a new task status.** Once the forms are sent and the rest is up to someone else, press Waiting on the task. Say what it is waiting on, for example Centrelink to reply, and the last day to finish it, for example 13 March to send more papers. That day becomes the due date. Waiting tasks show in teal, and have their own choice in the status filter.
+- **Started and Waiting on columns.** The task list shows the day each task went in progress, and what a waiting task is waiting on. Both columns sort. The task panel also shows the day the waiting began.
+- **Ask Pare to mark a task waiting.** "The Centrelink forms are in, waiting on them, the extra papers are due 13 March" marks it waiting and moves the due date, or type /waiting.
+
+### Changed
+
+- **A task being worked on is not late.** Once a task is In progress, its due date no longer turns red or counts as overdue on the overview, in the weekly catch-up or on the funding page. A waiting task turns red only once its finish-by day has passed.
+- **Back to it.** Pressing In progress on a waiting task puts it back to being worked on, keeping the day it first started.
+- **Tasks reports have four new columns:** Status, Started, Waiting on and Waiting since.
+
 ## [0.68.0] - 2026-12-12
 
 ### Added

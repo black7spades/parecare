@@ -2,11 +2,11 @@ import { useRoundNotice, type TaskRound } from '../../../lib/taskRounds';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { startOfDay } from 'date-fns';
+import { isLate, isWaiting, isWorkingOn, stageWord } from '../../../lib/taskStage';
 import { format } from '../../../lib/dateFormat';
 import { api } from '../../../api/client';
 import { Button } from '../../../components/ui/Button';
-import { Textarea } from '../../../components/ui/Input';
+import { Input, Textarea } from '../../../components/ui/Input';
 import { Modal } from '../../../components/ui/Modal';
 import { useProfile } from './ProfileLayout';
 import { useAuthStore } from '../../../stores/auth';
@@ -40,12 +40,8 @@ import {
   type TaskDraft,
 } from './TaskEditor';
 
-/** Any time that day is overdue only once the day is over. */
-const isOverdue = (t: Task): boolean => {
-  if (t.completed) return false;
-  const due = new Date(t.next_due_at);
-  return t.all_day ? due < startOfDay(new Date()) : due < new Date();
-};
+/** Late: any time that day only once the day is over, never while worked on, and waiting only past its finish-by date. */
+const isOverdue = (t: Task): boolean => isLate(t);
 /** "Fri 27 Nov, any time" or "27 Nov 2026, 14:30". */
 const dueText = (t: Task, long = false): string =>
   t.all_day
@@ -62,8 +58,9 @@ const asideText = (t: Task): string | null => {
   const day = word === 'Parked' && t.park_stop?.this_is === 'record' ? lookAgainWords(t.park_stop.look_again_on) : null;
   return day ? `${word} until ${day}` : word;
 };
-/** Overdue first, then in progress, then open, then parked, then done or stopped. */
-const statusRank = (t: Task): number => (asideWord(t) === 'Parked' ? 3 : t.completed ? 4 : isOverdue(t) ? 0 : t.in_progress ? 1 : 2);
+/** Overdue first, then in progress, then waiting, then open, then parked, then done or stopped. */
+const statusRank = (t: Task): number =>
+  asideWord(t) === 'Parked' ? 4 : t.completed ? 5 : isOverdue(t) ? 0 : isWorkingOn(t) ? 1 : isWaiting(t) ? 2 : 3;
 /** The task's state as a coloured word. Joined tasks have none: they live on in the task they joined. */
 const taskStatus = (t: Task): StatusWord | null => {
   if (t.merged_into_id) return null;
@@ -71,12 +68,18 @@ const taskStatus = (t: Task): StatusWord | null => {
   const aside = asideText(t);
   if (aside) return { label: aside, tone: asideWord(t) === 'Parked' ? 'parked' : 'stopped' };
   if (t.completed) return { label: 'Done', tone: 'done' };
-  if (t.in_progress) return { label: 'In progress', tone: 'progress' };
+  // Waiting turns to Overdue once its finish-by date passes.
+  const stage = stageWord(t);
+  if (stage && !isOverdue(t)) return stage;
   if (t.booked_appointment) return { label: 'Booked', tone: 'open' };
   if (isOverdue(t)) return { label: 'Overdue', tone: 'overdue' };
   return { label: 'Open', tone: 'open' };
 };
 const dueValue = (t: Task): number => new Date(t.next_due_at).getTime();
+/** The day work started, shown while it is under way and kept once done. */
+const startedAt = (t: Task): string | null => (t.in_progress || t.completed ? t.in_progress_at ?? null : null);
+const startedValue = (t: Task): number => (startedAt(t) ? new Date(startedAt(t)!).getTime() : Number.MAX_SAFE_INTEGER);
+const waitingOn = (t: Task): string | null => (isWaiting(t) ? t.waiting_on ?? null : null);
 const doneValue = (t: Task): number => (t.completed_at ? new Date(t.completed_at).getTime() : 0);
 const byTitle = (a: Task, b: Task) => a.title.localeCompare(b.title);
 const byText = (x: string | null | undefined, y: string | null | undefined) => (x ?? '￿').localeCompare(y ?? '￿');
@@ -89,6 +92,8 @@ export const equipmentName = (t: { title: string; body?: string | null }) =>
 const TASK_SORTS: DataSort<Task>[] = [
   { key: 'default', label: 'Open first, then by due', compare: (a, b) => (Number(a.completed) - Number(b.completed)) || (dueValue(a) - dueValue(b)) || byTitle(a, b) },
   { key: 'due', label: 'By due date', compare: (a, b) => (dueValue(a) - dueValue(b)) || byTitle(a, b) },
+  { key: 'started', label: 'By when started', compare: (a, b) => (startedValue(a) - startedValue(b)) || byTitle(a, b) },
+  { key: 'waiting', label: 'By waiting on', compare: (a, b) => byText(waitingOn(a), waitingOn(b)) || byTitle(a, b) },
   { key: 'completed', label: 'Recently completed', compare: (a, b) => (doneValue(b) - doneValue(a)) || (dueValue(a) - dueValue(b)) },
   { key: 'title', label: 'By task', compare: byTitle },
   { key: 'with', label: 'By who with', compare: (a, b) => byText(a.provider?.name, b.provider?.name) || byTitle(a, b) },
@@ -97,6 +102,68 @@ const TASK_SORTS: DataSort<Task>[] = [
   { key: 'assigned', label: 'By assigned to', compare: (a, b) => byText(a.assigned_name, b.assigned_name) || byTitle(a, b) },
   { key: 'status', label: 'By status', compare: (a, b) => statusRank(a) - statusRank(b) || (dueValue(a) - dueValue(b)) },
 ];
+
+/**
+ * Waiting on someone else: the forms are in and the rest is up to them.
+ * Both boxes may be left empty. A Finish by day becomes the due date, and
+ * the task reads late only once that day has passed.
+ */
+function WaitingModal({ task, profileId, onClose, onSaved }: { task: Task; profileId: string; onClose: () => void; onSaved: () => void }) {
+  // A due date still ahead is offered as the finish-by day; one already missed is not.
+  const dueAhead = !isLate({ ...task, in_progress: false, waiting_since: null }) ? format(new Date(task.next_due_at), 'yyyy-MM-dd') : '';
+  const [on, setOn] = useState(isWaiting(task) ? task.waiting_on ?? '' : '');
+  const [finishBy, setFinishBy] = useState(dueAhead);
+  const [error, setError] = useState('');
+  const save = useMutation({
+    mutationFn: () =>
+      api.patch(`/care-profiles/${profileId}/reminders/${task.id}`, {
+        stage: 'waiting',
+        waiting_on: on.trim() || null,
+        // Only a day that was changed moves the due date.
+        ...(finishBy && finishBy !== dueAhead ? { finish_by: finishBy } : {}),
+      }),
+    onSuccess: () => {
+      onSaved();
+      onClose();
+    },
+    onError: () => setError('That did not save. Check your connection and try again. The task is as it was.'),
+  });
+  return (
+    <Modal open onClose={onClose} title={`Waiting: ${task.title}`}>
+      <form
+        className="space-y-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          setError('');
+          save.mutate();
+        }}
+      >
+        <Input
+          id="waiting-on"
+          label="What is it waiting on?"
+          value={on}
+          maxLength={255}
+          autoFocus
+          onChange={(e) => setOn(e.target.value)}
+          placeholder="e.g. Centrelink to reply"
+        />
+        <Input
+          id="waiting-finish-by"
+          label="Finish by"
+          type="date"
+          value={finishBy}
+          onChange={(e) => setFinishBy(e.target.value)}
+          hint="The last day to finish it, for example the day more papers must be sent. The due date moves to this day. Leave it empty if there is none."
+        />
+        {error ? <p className="text-sm text-red-600" role="alert">{error}</p> : null}
+        <div className="flex justify-end gap-2">
+          <Button type="button" variant="ghost" onClick={onClose}>Cancel</Button>
+          <Button type="submit" loading={save.isPending}>Save</Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
 
 function TaskCompletionModal({
   task,
@@ -355,9 +422,12 @@ export function TasksPage() {
 
   // In progress is its own state, separate from who has claimed the task.
   const progressMutation = useMutation({
-    mutationFn: ({ id, on }: { id: string; on: boolean }) => api.patch(`/care-profiles/${profile.id}/reminders/${id}`, { in_progress: on }),
+    mutationFn: ({ id, on }: { id: string; on: boolean }) =>
+      api.patch(`/care-profiles/${profile.id}/reminders/${id}`, { stage: on ? 'in_progress' : 'open' }),
     onSuccess: () => invalidate(),
   });
+  // Waiting on someone else: what for, and a day it must be finished by.
+  const [waitingFor, setWaitingFor] = useState<Task | null>(null);
 
   const joinMutation = useMutation({
     mutationFn: ({ id, into }: { id: string; into: string }) => api.post(`/care-profiles/${profile.id}/reminders/${id}/join`, { into }),
@@ -416,6 +486,7 @@ export function TasksPage() {
     options: [
       { value: 'open', label: 'Open' },
       { value: 'in_progress', label: 'In progress' },
+      { value: 'waiting', label: 'Waiting' },
       { value: 'overdue', label: 'Overdue' },
       { value: 'parked', label: 'Parked' },
       { value: 'stopped', label: 'Stopped' },
@@ -431,8 +502,10 @@ export function TasksPage() {
             : v === 'overdue'
               ? isOverdue(t)
               : v === 'in_progress'
-                ? !t.completed && !!t.in_progress
-                : !t.completed && !t.in_progress,
+                ? isWorkingOn(t)
+                : v === 'waiting'
+                  ? isWaiting(t)
+                  : !t.completed && !t.in_progress,
   };
   const assignees = [...new Map(tasks.filter((t) => t.assigned_name).map((t) => [t.assigned_name!, t.assigned_name!])).values()];
   const assigneeFilter: DataFilter<Task> = {
@@ -467,7 +540,7 @@ export function TasksPage() {
     : [];
 
   const openCount = visible.filter((t) => !t.completed).length;
-  const colCount = canEdit ? 10 : 8;
+  const colCount = canEdit ? 12 : 10;
 
   const handleComplete = (t: Task) => {
     if (t.completed) setDone.mutate({ id: t.id, completed: false });
@@ -586,6 +659,8 @@ export function TasksPage() {
                 <SortableTh label="Who with" sortKey="with" activeKey={dv.sortKey} dir={dv.sortDir} onToggle={dv.toggleSort} className="py-3 hidden lg:table-cell" />
                 <SortableTh label="Their phone" sortKey="phone" activeKey={dv.sortKey} dir={dv.sortDir} onToggle={dv.toggleSort} className="py-3 hidden lg:table-cell" />
                 <SortableTh label="Due" sortKey="due" activeKey={dv.sortKey} dir={dv.sortDir} onToggle={dv.toggleSort} className="py-3" />
+                <SortableTh label="Started" sortKey="started" activeKey={dv.sortKey} dir={dv.sortDir} onToggle={dv.toggleSort} className="py-3 hidden md:table-cell" />
+                <SortableTh label="Waiting on" sortKey="waiting" activeKey={dv.sortKey} dir={dv.sortDir} onToggle={dv.toggleSort} className="py-3 hidden md:table-cell" />
                 <SortableTh label="Repeats" sortKey="repeat" activeKey={dv.sortKey} dir={dv.sortDir} onToggle={dv.toggleSort} className="py-3 hidden md:table-cell" />
                 <SortableTh label="Assigned to" sortKey="assigned" activeKey={dv.sortKey} dir={dv.sortDir} onToggle={dv.toggleSort} className="py-3 hidden md:table-cell" />
                 <SortableTh label="Status" sortKey="status" activeKey={dv.sortKey} dir={dv.sortDir} onToggle={dv.toggleSort} className="py-3" />
@@ -659,6 +734,10 @@ export function TasksPage() {
                   <td className="px-3 py-3 whitespace-nowrap">
                     <span className={isOverdue(t) ? 'text-red-600 font-medium' : 'text-muted'}>{dueText(t)}</span>
                   </td>
+                  <td className="px-3 py-3 whitespace-nowrap text-muted hidden md:table-cell">
+                    {startedAt(t) ? format(new Date(startedAt(t)!), 'd MMM yyyy') : ''}
+                  </td>
+                  <td className="px-3 py-3 text-ink min-w-[8rem] hidden md:table-cell">{waitingOn(t) ?? ''}</td>
                   <td className="px-3 py-3 text-muted hidden md:table-cell">{repeatOf(t) === 'once' ? '' : repeatLabel(repeatOf(t))}</td>
                   <td className="px-3 py-3 hidden md:table-cell">
                     <span className="text-muted">{t.assigned_name ?? ''}</span>
@@ -681,6 +760,8 @@ export function TasksPage() {
                     {taskStatus(t) ? <StatusPill tone={taskStatus(t)!.tone}>{taskStatus(t)!.label}</StatusPill> : <span className="text-muted">Joined</span>}
                     {t.completed && t.stopped_by_death_at && !t.completed_by_name ? (
                       <div className="text-xs text-muted mt-0.5">When their death was recorded</div>
+                    ) : isWaiting(t) && !isOverdue(t) ? (
+                      <div className="text-xs text-muted mt-0.5">Since {format(new Date(t.waiting_since!), 'd MMM yyyy')}</div>
                     ) : t.completed && !asideWord(t) && (t.completed_at || t.completed_by_name) ? (
                       <div className="text-xs text-muted mt-0.5">
                         {t.completed_at ? format(new Date(t.completed_at), 'd MMM yyyy') : ''}
@@ -748,8 +829,13 @@ export function TasksPage() {
         const extra: RecordAction[] = [
           ...(booking ? [{ label: 'Mark done', onRun: () => startCompleting(t) }] : []),
           // Being worked on: filled blue while it is, pressed again to set it back.
+          // From Waiting, In progress means back to working on it.
           ...(!t.completed
-            ? [{ label: 'In progress', tone: 'progress' as const, pressed: !!t.in_progress, onRun: () => progressMutation.mutate({ id: t.id, on: !t.in_progress }), pending: progressMutation.isPending }]
+            ? [
+                { label: 'In progress', tone: 'progress' as const, pressed: isWorkingOn(t), onRun: () => progressMutation.mutate({ id: t.id, on: !isWorkingOn(t) }), pending: progressMutation.isPending },
+                // Waiting on someone else: filled teal while it is; pressed again to change what for.
+                { label: 'Waiting', tone: 'waiting' as const, pressed: isWaiting(t), onRun: () => setWaitingFor(t) },
+              ]
             : []),
           ...(!t.completed && !t.claimed_by && !t.assigned_to && !t.assigned_account_id
             ? [{ label: 'Claim', onRun: () => claimMutation.mutate(t.id), pending: claimMutation.isPending }]
@@ -815,6 +901,8 @@ export function TasksPage() {
                 ) : null,
               },
               { label: 'Due', value: dueText(t, true) },
+              { label: 'Started', value: startedAt(t) ? format(new Date(startedAt(t)!), 'EEEE d MMMM yyyy') : null },
+              { label: 'Waiting since', value: isWaiting(t) ? format(new Date(t.waiting_since!), 'EEEE d MMMM yyyy') : null },
               { label: 'Repeats', value: repeatLabel(repeatOf(t)) },
               { label: 'Assigned to', value: t.assigned_name ?? 'Anyone' },
               { label: 'Shared with', value: (t.co_owners ?? []).map((c) => c.display_name).join(', ') },
@@ -851,7 +939,7 @@ export function TasksPage() {
                 label: 'Waiting on',
                 value: t.park_stop?.this_is === 'look_again'
                   ? `${t.park_stop.title}, parked${t.park_stop.look_again_on ? ` until ${lookAgainWords(t.park_stop.look_again_on)}` : ''}. Choose Start again, Keep parked or Stop.`
-                  : null,
+                  : waitingOn(t),
               },
               { label: asideWord(t) ? `${asideWord(t)} on` : 'Done on', value: t.completed && t.completed_at ? format(new Date(t.completed_at), 'd MMM yyyy, HH:mm') : null },
               {
@@ -960,6 +1048,16 @@ export function TasksPage() {
           target={{ kind: 'keep', decisionId: keeping.id, title: keeping.title, lookAgainOn: keeping.look_again_on }}
           onClose={() => setKeeping(null)}
           onDone={(message) => { setParkNote(message); invalidate(); }}
+        />
+      ) : null}
+
+      {waitingFor ? (
+        <WaitingModal
+          key={`waiting-${waitingFor.id}`}
+          task={waitingFor}
+          profileId={profile.id}
+          onClose={() => setWaitingFor(null)}
+          onSaved={() => invalidate()}
         />
       ) : null}
 

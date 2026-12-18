@@ -60,6 +60,12 @@ export const ASSISTANT_COMMANDS: AssistantCommand[] = [
     expand: (a) => `Mark this task as in progress: ${a}`,
   },
   {
+    name: 'waiting',
+    hint: 'the task, what it waits on, and any finish-by day',
+    description: 'Mark a task waiting on someone, e.g. /waiting Centrelink claim, forms sent, finish by 13 March',
+    expand: (a) => `Mark this task as waiting on someone else, with what it is waiting on and the day it must be finished by if I gave one: ${a}`,
+  },
+  {
     name: 'hide',
     hint: 'the overview card to hide',
     description: 'Hide a card on the overview, e.g. /hide health spend',

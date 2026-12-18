@@ -32,7 +32,7 @@ import { resolveNeurotypeAttributeCatalogueId, ATTRIBUTE_KINDS } from '../routes
 import { linkAddressToProfile, syncProfileResidence, RESIDENCE_KIND } from './addresses';
 import { addNextSteps } from '../routes/appointments';
 import { APPOINTMENT_TYPES, APPOINTMENT_STATUSES, BookingProblem, bookAppointment, updateAppointment, type AppointmentInput } from './booking';
-import { TaskProblem, createTask, markTaskDone, updateTask, type TaskInput } from './tasks';
+import { TaskProblem, createTask, markTaskDone, setTaskStage, updateTask, type TaskInput, type TaskStage } from './tasks';
 import { findPickablePerson } from './people';
 import { DecisionProblem, applyDecisions, candidatesFor, startAgain } from './parkStop';
 import { REPEAT_CHOICE_VALUES } from '../lib/repeat';
@@ -836,13 +836,18 @@ const startAgainSchema = z.object({
 });
 
 /**
- * Mark an open task as in progress, or back to not started. Separate from
- * claiming it, and with no start date.
+ * Move an open task along: in progress, waiting on someone else, or back to
+ * not started. Separate from claiming it. The day it started is recorded.
+ * Waiting says what it waits on and, if there is one, the day it must be
+ * finished by, which becomes the due date.
  */
 const taskProgressSchema = z.object({
   type: z.literal('task_progress'),
   title: z.string().min(1).max(255),
   in_progress: z.boolean().default(true),
+  stage: z.enum(['open', 'in_progress', 'waiting']).optional().nullable(),
+  waiting_on: z.string().max(255).optional().nullable(),
+  finish_by: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().nullable(),
 });
 
 const rescheduleTaskSchema = z.object({
@@ -3228,9 +3233,21 @@ async function executeOne(
       if (!task) {
         return `${CLARIFY_MARK} I could not find an open task called "${action.title}". Which one did you mean?`;
       }
-      await db('reminders').where({ id: task.id, care_profile_id: profileId, completed: false }).update({ in_progress: action.in_progress });
-      await audit(profileId, account.id, 'reminders', `${action.in_progress ? 'marked in progress' : 'marked not started'} ${task.title}`, task.id);
-      return action.in_progress ? `"${task.title}" is now in progress.` : `"${task.title}" is back to open, not started.`;
+      // Saying what it waits on, or a finish-by day, means it is waiting.
+      const stage: TaskStage =
+        action.stage ?? (action.waiting_on?.trim() || action.finish_by ? 'waiting' : action.in_progress ? 'in_progress' : 'open');
+      const moved = await db.transaction((trx) =>
+        setTaskStage(trx, { profileId, taskId: task.id, stage, waitingOn: action.waiting_on, finishBy: action.finish_by, timeZone })
+      );
+      if (!moved) return `${CLARIFY_MARK} I could not find an open task called "${action.title}". Which one did you mean?`;
+      if (stage === 'waiting') {
+        const on = moved.waiting_on ? ` on ${moved.waiting_on}` : '';
+        const by = moved.finish_by ? `, to be finished by ${dateInZone(dayStart(moved.finish_by, timeZone) ?? new Date(`${moved.finish_by}T00:00:00Z`), timeZone)}` : '';
+        await audit(profileId, account.id, 'reminders', `waiting${on}${by}: ${task.title}`.slice(0, 255), task.id);
+        return `"${task.title}" is now waiting${on}${by}.`;
+      }
+      await audit(profileId, account.id, 'reminders', `${stage === 'in_progress' ? 'marked in progress' : 'marked not started'} ${task.title}`, task.id);
+      return stage === 'in_progress' ? `"${task.title}" is now in progress.` : `"${task.title}" is back to open, not started.`;
     }
     case 'reschedule_task': {
       const task = await findOpenTaskByTitle(action.title, profileId);

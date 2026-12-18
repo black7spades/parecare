@@ -120,6 +120,7 @@ The colour always comes with a word, never on its own.
 |---|---|---|
 | Open | Grey | A task not started, an appointment still to come or not booked yet |
 | In progress | Blue | A task being worked on, an active treatment or medicine |
+| Waiting | Teal | A task done for now and waiting on someone else, like forms sent in |
 | Parked | Amber | Anything parked for now |
 | Overdue | Red | A late task, a missed appointment |
 | Done | Green | A finished task, a completed appointment or treatment |
@@ -128,7 +129,7 @@ The colour always comes with a word, never on its own.
 - Show a state with the shared `StatusPill` and the helpers in
   `src/lib/status.ts`. Never hand-pick colours for a status.
 - A button that moves a record into a state takes that state's `tone`:
-  In progress blue, Park amber, Stop violet, Done green. With `pressed`
+  In progress blue, Waiting teal, Park amber, Stop violet, Done green. With `pressed`
   it fills solid while the record is in that state, so In progress reads
   as on or off. The one button that confirms a change, such as Park in
   the Park window, is `filled`.
