@@ -4,6 +4,8 @@ import { useProfileCountry } from '../../../lib/country';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { api } from '../../../api/client';
 import { Button } from '../../../components/ui/Button';
+import { StatusPill } from '../../../components/ui/StatusPill';
+import { stageWord } from '../../../lib/taskStage';
 import { CONTACT_LINK, ContactStrip } from '../../../components/ContactStrip';
 import { PhoneLink } from '../../../components/cards/profile/links';
 import { useDataView, type DataSort } from '../../../components/data/useDataView';
@@ -218,6 +220,11 @@ function PlanCard({ plan, profileId, onEdit, onDelete }: { plan: FundingPlan; pr
                     <span className="inline-flex items-center gap-1.5">
                       <span className="rounded px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-200">Overdue</span>
                       <span className="text-xs text-muted">was due {formatDateOnly(t.due_on)}</span>
+                    </span>
+                  ) : stageWord(t) ? (
+                    <span className="inline-flex items-center gap-1.5">
+                      <StatusPill tone={stageWord(t)!.tone}>{stageWord(t)!.label}</StatusPill>
+                      <span className="text-xs text-muted">due {formatDateOnly(t.due_on)}</span>
                     </span>
                   ) : (
                     <span className="text-xs text-muted">Due {formatDateOnly(t.due_on)}</span>

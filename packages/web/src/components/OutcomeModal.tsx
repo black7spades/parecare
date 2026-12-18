@@ -22,6 +22,7 @@ import { noticeFiled, refreshContacts } from '../stores/notice';
 import { appointmentLabel } from '../lib/appointmentLabel';
 import { ParkStopModal, ParkStopPicker, VisitDecisions } from './ParkStop';
 import { StatusPill } from './ui/StatusPill';
+import { isLate, stageWord } from '../lib/taskStage';
 import { candidateKey, monthsAhead, todayText, useParkStopRefresh, type ParkOrStop, type ParkStopCandidate, type ParkStopItem } from '../lib/parkStop';
 import {
   AppointmentFields,
@@ -418,10 +419,10 @@ export function OutcomeModal({
                               : <StatusPill tone="open">Not booked yet</StatusPill>
                           : s.completed
                             ? <><StatusPill tone="done">Done</StatusPill>{s.completed_at ? ` ${format(new Date(s.completed_at), 'd MMM')}` : ''}</>
-                            : s.in_progress
-                              ? <><StatusPill tone="progress">In progress</StatusPill> {`due ${format(new Date(s.next_due_at), 'd MMM')}`}</>
-                              : new Date(s.next_due_at) < new Date()
-                                ? <><StatusPill tone="overdue">Overdue</StatusPill> {`due ${format(new Date(s.next_due_at), 'd MMM')}`}</>
+                            : isLate(s)
+                              ? <><StatusPill tone="overdue">Overdue</StatusPill> {`due ${format(new Date(s.next_due_at), 'd MMM')}`}</>
+                              : stageWord(s)
+                                ? <><StatusPill tone={stageWord(s)!.tone}>{stageWord(s)!.label}</StatusPill> {`due ${format(new Date(s.next_due_at), 'd MMM')}`}</>
                                 : `Due ${format(new Date(s.next_due_at), 'd MMM')}`}
                   </span>
                   {canEdit && !s.completed && s.led_to && !s.led_to.starts_at && s.led_to.status !== 'cancelled' ? (

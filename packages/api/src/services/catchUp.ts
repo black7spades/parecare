@@ -4,6 +4,7 @@ import { roleMaySee } from '../lib/circleRoles';
 import { doseOutcomeWord } from '../lib/doseOutcome';
 import { listReachableProfiles } from './aiActions';
 import { CHANGE_WORDS } from './appointmentPrep';
+import { countsAsLateSql } from './tasks';
 import type { CareAccess } from '../types';
 
 /**
@@ -128,6 +129,8 @@ export async function buildCatchUp(accountId: string, opts: { days?: number; pro
       .whereNull('merged_into_id')
       .whereNull('stopped_by_death_at')
       .where('next_due_at', '<', now)
+      // Being worked on is not late; waiting is late only past its finish-by date.
+      .whereRaw(countsAsLateSql())
       .orderBy('next_due_at', 'asc')
       .select('id', 'care_profile_id', 'title', 'next_due_at'),
     db('medication_changes as mc')

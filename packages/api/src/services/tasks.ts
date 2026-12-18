@@ -560,6 +560,67 @@ export async function finishTask(conn: Conn, opts: { profileId: string; taskId: 
   return !!done && !done.round;
 }
 
+/**
+ * Where an open task stands: not started, being worked on, or waiting on
+ * someone else. In progress and waiting both keep the day the work started.
+ */
+export type TaskStage = 'open' | 'in_progress' | 'waiting';
+export const TASK_STAGES = ['open', 'in_progress', 'waiting'] as const;
+
+/**
+ * SQL for "this open, past-due task counts as late". A task someone is
+ * working on is not late. A waiting task is late once a date passes that was
+ * still ahead when the waiting began, like the day the paperwork must be
+ * finished by; the date it had already missed does not count. Give the
+ * table alias with its dot, like 'r.'.
+ */
+export const countsAsLateSql = (a = '') =>
+  `(NOT ${a}in_progress OR (${a}waiting_since IS NOT NULL AND ${a}next_due_at + (CASE WHEN ${a}all_day THEN interval '1 day' ELSE interval '0 seconds' END) > ${a}waiting_since))`;
+
+/** The same rule as countsAsLateSql, for a task row already loaded. */
+export function countsAsLate(t: { in_progress?: boolean | null; waiting_since?: Date | string | null; next_due_at: Date | string; all_day?: boolean | null }): boolean {
+  if (!t.in_progress) return true;
+  if (!t.waiting_since) return false;
+  const dueEnds = new Date(t.next_due_at).getTime() + (t.all_day ? 24 * 3600 * 1000 : 0);
+  return dueEnds > new Date(t.waiting_since).getTime();
+}
+
+/**
+ * Move an open task to a stage, the one way the task screen and Pare do it.
+ * The start day is kept while the task stays in progress or waiting, and set
+ * fresh when it starts again. A finish-by date becomes the task's due date.
+ * Returns what changed, or null when there is no open task by that id.
+ */
+export async function setTaskStage(
+  conn: Conn,
+  opts: { profileId: string; taskId: string; stage: TaskStage; waitingOn?: string | null; finishBy?: string | null; timeZone?: string | null },
+): Promise<{ stage: TaskStage; waiting_on: string | null; finish_by: string | null } | null> {
+  const before = (await conn('reminders')
+    .where({ id: opts.taskId, care_profile_id: opts.profileId, completed: false })
+    .first('id', 'in_progress', 'in_progress_at', 'waiting_since', 'waiting_on')) as
+    | { id: string; in_progress: boolean; in_progress_at: Date | null; waiting_since: Date | null; waiting_on: string | null }
+    | undefined;
+  if (!before) return null;
+  const now = new Date();
+  const started = before.in_progress && before.in_progress_at ? before.in_progress_at : now;
+  const update: Record<string, unknown> =
+    opts.stage === 'open'
+      ? { in_progress: false, in_progress_at: null, waiting_since: null, waiting_on: null }
+      : opts.stage === 'in_progress'
+        ? { in_progress: true, in_progress_at: started, waiting_since: null, waiting_on: null }
+        : {
+            in_progress: true,
+            in_progress_at: started,
+            waiting_since: before.in_progress && before.waiting_since ? before.waiting_since : now,
+            // Leaving out what it waits on keeps what was there; an empty box clears it.
+            waiting_on: opts.waitingOn === undefined ? before.waiting_on : opts.waitingOn?.trim().slice(0, 255) || null,
+          };
+  await conn('reminders').where({ id: before.id }).update(update);
+  const finishBy = opts.stage === 'waiting' && opts.finishBy ? opts.finishBy : null;
+  if (finishBy) await updateTask(conn, { profileId: opts.profileId, taskId: before.id, input: { due_on: finishBy }, timeZone: opts.timeZone });
+  return { stage: opts.stage, waiting_on: (update['waiting_on'] as string | null | undefined) ?? null, finish_by: finishBy };
+}
+
 export interface TaskRound {
   id: string;
   task_id: string;
@@ -604,7 +665,10 @@ export async function markTaskDone(
       completed_at: conn.fn.now(),
       completed_by_account_id: opts.actorId,
       stopped_by_death_at: null,
+      // The day it started stays on record; it is no longer waiting on anyone.
       in_progress: false,
+      waiting_since: null,
+      waiting_on: null,
       ...(opts.sentiment !== undefined ? { sentiment: opts.sentiment } : {}),
       ...(opts.completion_reason !== undefined ? { completion_reason: opts.completion_reason } : {}),
       ...(opts.completion_note !== undefined ? { completion_note: opts.completion_note } : {}),
@@ -642,7 +706,7 @@ export async function markTaskDone(
     })
     .returning('id');
   // The next round has not been worked on yet.
-  await conn('reminders').where({ id: t.id }).update({ next_due_at: next, last_notified_at: null, in_progress: false });
+  await conn('reminders').where({ id: t.id }).update({ next_due_at: next, last_notified_at: null, in_progress: false, in_progress_at: null, waiting_since: null, waiting_on: null });
   return { round: { id: (round as { id: string }).id, task_id: t.id, title: t.title, was_due_at: t.next_due_at, next_due_at: next } };
 }
 

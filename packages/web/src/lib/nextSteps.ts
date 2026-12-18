@@ -34,8 +34,12 @@ export interface NextStep {
   completed_at: string | null;
   /** parked or stopped when it was put aside rather than done. */
   completion_reason?: string | null;
-  /** Someone is working on it. */
+  /** Someone is working on it, or it is waiting on someone else. */
   in_progress?: boolean;
+  all_day?: boolean;
+  in_progress_at?: string | null;
+  waiting_since?: string | null;
+  waiting_on?: string | null;
   type_id: string | null;
   type_name: string;
   /** The built-in kind, e.g. prescription, or null for one the account added. */

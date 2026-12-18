@@ -109,6 +109,7 @@ export async function nextStepsFor(appointmentIds: string[]) {
     .leftJoin('providers as p', 'r.provider_id', 'p.id')
     .select(
       'r.id', 'r.appointment_id', 'r.title', 'r.next_due_at', 'r.completed', 'r.completed_at', 'r.completion_reason', 'r.in_progress',
+      'r.all_day', 'r.in_progress_at', 'r.waiting_since', 'r.waiting_on',
       't.id as type_id', 't.name as type_name', 't.system_key as type_key',
       'r.provider_id', 'p.name as provider_name', 'p.provider_type as provider_type'
     );
@@ -131,6 +132,10 @@ export async function nextStepsFor(appointmentIds: string[]) {
       // Parked for now or stopped, rather than done.
       completion_reason: r.completion_reason ?? null,
       in_progress: !!r.in_progress,
+      all_day: !!r.all_day,
+      in_progress_at: r.in_progress_at ?? null,
+      waiting_since: r.waiting_since ?? null,
+      waiting_on: r.waiting_on ?? null,
       type_id: r.type_id,
       type_name: r.type_name ?? 'Other',
       type_key: r.type_key ?? null,

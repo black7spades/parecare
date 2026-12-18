@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { contactSummaries, resolveContactInput } from './professionals';
 import { keepTask } from './keptTasks';
 import { addDays } from './documentDates';
-import { ownerZone } from './tasks';
+import { countsAsLate, ownerZone } from './tasks';
 import { dateInZone } from '../lib/timezone';
 import { FUNDING_KINDS, fundingScheme, type CountryCode } from '../lib/countries';
 import { profileCountry } from './country';
@@ -236,7 +236,7 @@ export async function plansOut(conn: Conn, profileId: string, rows: Array<Record
       .leftJoin('providers as p', 'p.id', 'r.provider_id')
       .whereIn('r.funding_plan_id', ids)
       .orderBy('r.next_due_at', 'asc')
-      .select('r.id', 'r.title', 'r.next_due_at', 'r.all_day', 'r.completed', 'r.completed_at', 'r.funding_plan_id', 'p.name as provider_name', 'p.phone as provider_phone'),
+      .select('r.id', 'r.title', 'r.next_due_at', 'r.all_day', 'r.completed', 'r.completed_at', 'r.funding_plan_id', 'r.in_progress', 'r.waiting_since', 'r.waiting_on', 'p.name as provider_name', 'p.phone as provider_phone'),
   ]);
   const budgetIds = (budgets as Array<{ id: string }>).map((b) => b.id);
   const spentRows = budgetIds.length
@@ -280,7 +280,12 @@ export async function plansOut(conn: Conn, profileId: string, rows: Array<Record
       // Each task's due day where they live, so "overdue" is judged on their day.
       report_tasks: (tasks as Array<Record<string, unknown>>)
         .filter((t) => t['funding_plan_id'] === r.id)
-        .map((t) => ({ ...t, due_on: dateInZone(new Date(t['next_due_at'] as Date), zone), overdue: !t['completed'] && dateInZone(new Date(t['next_due_at'] as Date), zone) < today })),
+        .map((t) => ({ ...t, due_on: dateInZone(new Date(t['next_due_at'] as Date), zone), overdue:
+            !t['completed'] &&
+            dateInZone(new Date(t['next_due_at'] as Date), zone) < today &&
+            // Being chased is not late; waiting is late only past its finish-by date.
+            countsAsLate(t as { in_progress: boolean; waiting_since: Date | null; next_due_at: Date; all_day: boolean }),
+        })),
     };
   });
 }

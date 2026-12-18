@@ -3,7 +3,7 @@ import { db } from '../config/database';
 import { reachAction, supplyContext, taskContacts, type NextAction } from './alertContacts';
 import { longOpenStays, profilesInHospital } from './hospitalStays';
 import { contactSummaries, type ContactSummary } from './professionals';
-import { taskBooks } from './tasks';
+import { countsAsLateSql, taskBooks } from './tasks';
 import { formatInZone, hmInZone, startOfDayInZone } from '../lib/timezone';
 import type { Account, CareProfile } from '../types';
 
@@ -128,6 +128,8 @@ export async function gatherDashboardData(accountId: string, timeZone?: string |
       .whereNull('r.merged_into_id')
       // Any time that day is overdue only once that day is over.
       .whereRaw("((r.all_day = false AND r.next_due_at < ?) OR (r.all_day AND r.next_due_at + interval '1 day' <= ?))", [now, now])
+      // Being worked on is not late; waiting is late only past its finish-by date.
+      .whereRaw(countsAsLateSql('r.'))
       .orderBy('r.next_due_at', 'asc')
       .select('r.care_profile_id', 'r.id', 'r.title', 'r.next_due_at', 'r.provider_id', 'nst.system_key as kind_key'),
     db.raw(

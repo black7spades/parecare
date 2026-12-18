@@ -1,5 +1,6 @@
 import { db } from '../config/database';
 import { isCurrentHealthCondition } from './healthAlerts';
+import { countsAsLateSql } from './tasks';
 import type { CareProfile } from '../types';
 
 /**
@@ -77,6 +78,8 @@ export async function buildSituation(profile: CareProfile): Promise<Situation> {
     .where({ care_profile_id: profile.id, completed: false })
     // Any time that day is overdue only once that day is over.
     .whereRaw("((all_day = false AND next_due_at < now()) OR (all_day AND next_due_at + interval '1 day' <= now()))")
+    // Being worked on is not late; waiting is late only past its finish-by date.
+    .whereRaw(countsAsLateSql())
     .count('* as c')
     .first()) as { c?: string | number } | undefined;
   const total = Number(overdue?.c ?? 0);

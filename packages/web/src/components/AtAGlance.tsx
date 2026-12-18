@@ -5,6 +5,7 @@ import { isToday, isTomorrow, startOfDay, endOfDay, addDays } from 'date-fns';
 import { format } from '../lib/dateFormat';
 import { api } from '../api/client';
 import type { CareDocument } from '../lib/care';
+import { isLate, type StagedTask } from '../lib/taskStage';
 
 interface CalendarEvent {
   id: string;
@@ -14,11 +15,8 @@ interface CalendarEvent {
   kind?: string;
 }
 
-interface TaskRow {
+interface TaskRow extends StagedTask {
   id: string;
-  completed: boolean;
-  next_due_at: string;
-  all_day?: boolean;
 }
 
 function when(d: Date): string {
@@ -95,10 +93,9 @@ export function AtAGlance({ profileId }: { profileId: string }) {
 
   // Open tasks
   const open = (tasks.data?.reminders ?? []).filter((t) => !t.completed);
-  // Any time that day is overdue only once the day is over.
-  const overdue = open.filter((t) =>
-    t.all_day ? new Date(t.next_due_at).getTime() + 24 * 3600 * 1000 <= now : new Date(t.next_due_at).getTime() < now
-  ).length;
+  // Any time that day is overdue only once the day is over; a task being
+  // worked on is not, and a waiting one only past its finish-by date.
+  const overdue = open.filter((t) => isLate(t, new Date(now))).length;
   const taskValue = tasks.isLoading ? loading : tasks.isError ? trouble : open.length === 0 ? 'All done' : `${open.length} open`;
   const taskDetail = overdue > 0 ? `${overdue} overdue` : null;
 

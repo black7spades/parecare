@@ -89,7 +89,8 @@ export async function buildProfileContext(
       .limit(1),
     db('reminders')
       .where({ care_profile_id: profileId, completed: false })
-      .where('next_due_at', '<=', soon)
+      // Anything under way is listed however far off its date is.
+      .where((qb) => qb.where('next_due_at', '<=', soon).orWhere('in_progress', true))
       .orderBy('next_due_at', 'asc')
       .limit(MAX_LIST),
     // Everyone who logs in, plus people added by name only (pending invites
@@ -430,12 +431,19 @@ export async function buildProfileContext(
 
   if (tasks.length) {
     sections.push(
-      `## Upcoming tasks and appointments, next 30 days\n` +
+      `## Upcoming tasks and appointments, next 30 days, and tasks under way\n` +
         tasks
           .map((t) => {
             const choice = repeatChoice(t);
             const when = (t as { all_day?: boolean }).all_day ? `${dateInZone(new Date(t.next_due_at), timeZone)}, any time that day` : fmtDate(t.next_due_at, timeZone);
-            return `- ${when}: ${t.title}${choice !== 'once' ? ` (repeats ${repeatLabel(choice).toLowerCase()})` : ''}${t.body ? ` — ${t.body}` : ''}`;
+            // Where it stands: being worked on, or waiting on someone else.
+            const s = t as { in_progress?: boolean; in_progress_at?: Date | null; waiting_since?: Date | null; waiting_on?: string | null };
+            const stage = !s.in_progress
+              ? ''
+              : s.waiting_since
+                ? ` [waiting${s.waiting_on ? ` on ${s.waiting_on}` : ''} since ${dateInZone(new Date(s.waiting_since), timeZone)}]`
+                : ` [in progress${s.in_progress_at ? ` since ${dateInZone(new Date(s.in_progress_at), timeZone)}` : ''}]`;
+            return `- ${when}: ${t.title}${stage}${choice !== 'once' ? ` (repeats ${repeatLabel(choice).toLowerCase()})` : ''}${t.body ? ` — ${t.body}` : ''}`;
           })
           .join('\n')
     );
